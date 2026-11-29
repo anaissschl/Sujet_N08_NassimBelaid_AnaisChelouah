@@ -1,0 +1,40 @@
+{
+    "model_name": "Random Forest",
+    "model_version": "1.0",
+    "features": [
+        "length",
+        "lowercase_count",
+        "uppercase_count",
+        "digit_count",
+        "special_count",
+        "character_types",
+        "unique_ratio",
+        "max_repetition",
+        "has_sequence"
+    ],
+    "classes": {
+        "0": "Faible",
+        "1": "Moyen",
+        "2": "Fort"
+    },
+    "threshold_strong": 0.5,
+    "use_safety_control": false,
+    "max_input_length": 72,
+    "target_source": "zxcvbn pseudo-labels",
+    "python_version": "3.14.0",
+    "sklearn_version": "1.9.1",
+    "validation_metrics": {
+        "Accuracy": 0.6526921496095356,
+        "F1 macro": 0.6094165166553793,
+        "Rappel faible": 0.4721549636803874,
+        "Erreurs critiques": 36,
+        "Taux critique (%)": 8.716707021791766
+    },
+    "test_metrics": {
+        "Accuracy": 0.6859060402684564,
+        "F1 macro": 0.6508439695514205,
+        "Rappel faible": 0.5542168674698795,
+        "Erreurs critiques": 53,
+        "Taux critique (%)": 12.771084337349398
+    }
+}
