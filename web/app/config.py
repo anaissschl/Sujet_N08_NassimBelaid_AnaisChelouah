@@ -1,22 +1,33 @@
-import os
 from datetime import timedelta
 
 
 class Config:
-    SECRET_KEY = os.getenv("SECRET_KEY")
 
+    SECRET_KEY = None
+    MFA_ENCRYPTION_KEY = None
+
+    # Database
     SQLALCHEMY_DATABASE_URI = "sqlite:///app.sqlite3"
     SQLALCHEMY_TRACK_MODIFICATIONS = False
 
+    # Sessions
     SESSION_COOKIE_HTTPONLY = True
-    SESSION_COOKIE_SECURE = (
-        os.getenv("SESSION_COOKIE_SECURE", "1") == "1"
-    )
+    SESSION_COOKIE_SECURE = True
     SESSION_COOKIE_SAMESITE = "Lax"
 
     PERMANENT_SESSION_LIFETIME = timedelta(minutes=30)
 
+    REMEMBER_COOKIE_HTTPONLY = True
+    REMEMBER_COOKIE_SECURE = True
+    REMEMBER_COOKIE_SAMESITE = "Lax"
+
+    # CSRF
     WTF_CSRF_ENABLED = True
     WTF_CSRF_TIME_LIMIT = 3600
 
+    # Rate limiting
+    RATELIMIT_STORAGE_URI = "memory://"
+    RATELIMIT_HEADERS_ENABLED = True
+
+    # Request size limit
     MAX_CONTENT_LENGTH = 16 * 1024
