@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+
+{% block title %}
+Erreur {{ status }} — SécuLog
+{% endblock %}
+
+{% block content %}
+
+<section class="app-card error-page">
+
+    <div class="error-code">
+        {{ status }}
+    </div>
+
+    <h1 class="h3">
+        {{ message }}
+    </h1>
+
+    <p class="text-muted my-3">
+        La requête n'a pas pu être traitée.
+    </p>
+
+    <a href="{{ url_for('index') }}"
+       class="btn btn-primary mt-2">
+
+        Retour à l'accueil
+
+    </a>
+
+</section>
+
+{% endblock %}

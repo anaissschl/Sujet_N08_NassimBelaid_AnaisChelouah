@@ -1,0 +1,38 @@
+{% macro render_field(field, autocomplete="off", reveal=false) %}
+
+<div class="mb-3">
+
+    {{ field.label(class_="form-label") }}
+
+    <div class="{{ 'input-group' if reveal else '' }}">
+
+        {{ field(
+            class_="form-control" ~
+                (" is-invalid" if field.errors else ""),
+            autocomplete=autocomplete,
+            aria_invalid="true" if field.errors else "false"
+        ) }}
+
+        {% if reveal %}
+
+            <button type="button"
+                    class="btn btn-outline-secondary"
+                    data-password-toggle
+                    aria-controls="{{ field.id }}"
+                    aria-pressed="false">
+                Afficher
+            </button>
+
+        {% endif %}
+
+    </div>
+
+    {% for error in field.errors %}
+        <div class="field-error">
+            {{ error }}
+        </div>
+    {% endfor %}
+
+</div>
+
+{% endmacro %}
