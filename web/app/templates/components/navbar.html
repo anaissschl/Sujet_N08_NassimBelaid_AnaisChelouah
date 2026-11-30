@@ -21,9 +21,11 @@
 
         <div class="app-nav-links">
             <a class="app-nav-link"
-               href="{{ url_for('index') }}">
+            href="{{ url_for('index') }}">
                 Accueil
             </a>
+            {% include "components/nav_evaluation.html" %}
+            {% include "components/nav_auth.html" %}
         </div>
 
     </nav>
