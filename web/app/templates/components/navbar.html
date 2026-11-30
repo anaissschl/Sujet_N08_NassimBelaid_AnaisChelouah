@@ -1,0 +1,32 @@
+<header class="app-header">
+    <nav class="container app-navbar"
+         aria-label="Navigation principale">
+
+        <a class="app-brand" href="{{ url_for('index') }}">
+
+            <span class="brand-icon">
+                <svg width="22" height="22"
+                     viewBox="0 0 24 24"
+                     fill="none"
+                     stroke="currentColor"
+                     stroke-width="1.8"
+                     aria-hidden="true">
+                    <path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11z"/>
+                    <path d="m9 12 2 2 4-4"/>
+                </svg>
+            </span>
+
+            <span>SécuLog</span>
+        </a>
+
+        <div class="app-nav-links">
+            <a class="app-nav-link"
+            href="{{ url_for('index') }}">
+                Accueil
+            </a>
+            {% include "components/nav_evaluation.html" %}
+            {% include "components/nav_auth.html" %}
+        </div>
+
+    </nav>
+</header>

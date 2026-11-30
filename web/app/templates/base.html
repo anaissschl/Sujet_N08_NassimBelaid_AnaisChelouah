@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="fr">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <meta name="description"
+          content="SécuLog, application sécurisée d'évaluation de la robustesse des mots de passe.">
+
+    <title>
+        {% block title %}SécuLog{% endblock %}
+    </title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='vendor/bootstrap/bootstrap.min.css') }}">
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/main.css') }}">
+
+    {% block styles %}{% endblock %}
+
+</head>
+
+<body>
+
+    {% include "components/navbar.html" %}
+
+    <main id="main-content"
+          class="app-main {% block main_class %}{% endblock %}">
+
+        <div class="container">
+
+            {% include "components/alerts.html" %}
+
+            {% block content %}{% endblock %}
+
+        </div>
+
+    </main>
+
+    {% include "components/footer.html" %}
+
+    <script src="{{ url_for('static', filename='js/main.js') }}"
+            defer></script>
+
+    {% block scripts %}{% endblock %}
+
+</body>
+
+</html>

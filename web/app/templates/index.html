@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+
+{% block title %}
+Accueil — SécuLog
+{% endblock %}
+
+{% block content %}
+
+<section class="hero">
+
+    <span class="hero-eyebrow">
+        Sécurité logicielle & intelligence artificielle
+    </span>
+
+    <h1>
+        Évaluez la robustesse de vos mots de passe.
+    </h1>
+
+    <p class="hero-description">
+        Une application conçue pour analyser la
+        robustesse de vos mots de passe tout en
+        préservant votre confidentialité.
+    </p>
+
+    <a href="#features" class="btn btn-primary">
+        Découvrir le projet
+    </a>
+
+</section>
+
+<section id="features" class="features"
+         aria-label="Fonctionnalités du projet">
+
+    <div class="row g-3">
+
+        <div class="col-md-4">
+
+            <article class="app-card feature-card">
+
+                <div class="feature-icon">IA</div>
+
+                <h3>Analyse intelligente</h3>
+
+                <p class="text-muted mb-0">
+                    Évaluation de la robustesse à partir
+                    d'un modèle Random Forest entraîné.
+                </p>
+
+            </article>
+
+        </div>
+
+        <div class="col-md-4">
+
+            <article class="app-card feature-card">
+
+                <div class="feature-icon">2FA</div>
+
+                <h3>Accès sécurisé</h3>
+
+                <p class="text-muted mb-0">
+                    Authentification multifacteur et
+                    contrôle d'accès par rôles.
+                </p>
+
+            </article>
+
+        </div>
+
+        <div class="col-md-4">
+
+            <article class="app-card feature-card">
+
+                <div class="feature-icon">PR</div>
+
+                <h3>Confidentialité</h3>
+
+                <p class="text-muted mb-0">
+                    Aucun stockage des mots de passe
+                    soumis à l'évaluation.
+                </p>
+
+            </article>
+
+        </div>
+
+    </div>
+
+    <p class="text-muted text-center small mt-4">
+        Application en cours de développement.
+    </p>
+
+</section>
+
+{% endblock %}
