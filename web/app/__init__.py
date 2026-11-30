@@ -52,5 +52,14 @@ def create_app(test_config=None):
     @app.get("/")
     def index():
         return render_template("index.html")
+    
+        # Importation des modèles SQLAlchemy
+    from . import models
+
+    # Commande d'initialisation de la base
+    @app.cli.command("init-db")
+    def init_db():
+        db.create_all()
+        print("Database initialized successfully.")
 
     return app
