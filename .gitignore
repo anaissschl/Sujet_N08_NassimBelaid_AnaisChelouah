@@ -15,3 +15,14 @@ __pycache__/
 .env
 .env.*
 !.env.example
+
+# Application web - Base de données locale
+/web/instance/
+*.sqlite3
+*.sqlite
+*.db
+
+# Tests Python
+.pytest_cache/
+.coverage
+htmlcov/
