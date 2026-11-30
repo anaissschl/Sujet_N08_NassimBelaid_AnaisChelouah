@@ -1,0 +1,52 @@
+# Préparation de l'intégration IA — étape 04
+
+Ce document décrit les contraintes et le travail futur. Il ne réalise aucune intégration et ne modifie pas les fichiers IA.
+
+## Fichiers obligatoires
+
+Avant toute implémentation, demander à l'utilisateur de fournir les quatre fichiers de la version à intégrer et les examiner ensemble :
+
+- `ai/models/password_strength_rf.joblib`
+- `ai/models/model_config.json`
+- `ai/src/features.py`
+- `ai/src/inference.py`
+
+Ces quatre fichiers figurent dans le ZIP initial fourni (les dossiers sont à la racine de cette archive, mais sous ai/ dans le dépôt Git communiqué). Confirmer qu'ils correspondent bien à la version finale lors de l'étape 04. Ne charger un Joblib que s'il provient d'une source de confiance : la désérialisation peut exécuter du code. Le modèle n'a pas été désérialisé pour cette documentation.
+
+## Configuration relevée dans le ZIP initial
+
+| Paramètre | Valeur |
+|---|---|
+| Modèle / version | Random Forest 1.0 |
+| Nombre d'arbres (rapport) | 200 |
+| Caractéristiques | 9, ordre défini dans model_config.json |
+| Classes | 0 Faible, 1 Moyen, 2 Fort |
+| threshold_strong | 0.50 |
+| use_safety_control | false |
+| max_input_length | 72 caractères |
+| Python à l'export (configuration) | 3.14.0 |
+| scikit-learn à l'export (configuration) | 1.9.1 |
+
+Ordre : length, lowercase_count, uppercase_count, digit_count, special_count, character_types, unique_ratio, max_repetition, has_sequence.
+
+Le Python web utilisé est 3.13.3. La compatibilité des versions de l'environnement d'inférence devra être vérifiée, sans modifier le modèle pour contourner une incompatibilité. Les valeurs du fichier de configuration devront être relues au moment de l'intégration.
+
+## Pipeline impératif
+
+Mot de passe saisi → features.py → Random Forest déjà entraîné → seuil + contrôle de prudence selon configuration → Faible / Moyen / Fort + recommandations.
+
+`inference.py` expose `evaluer_mot_de_passe(password, modele, colonnes, seuil=0.50, avec_controle=True)`. Son argument avec_controle est vrai par défaut tandis que la configuration fournie fixe use_safety_control à false. L'appel futur doit donc respecter explicitement la configuration plutôt que les défauts. Le service renvoie `classe`, `niveau`, `recommandations`. Il rejette les entrées vides/non textuelles et les longueurs supérieures à 72 caractères. Les recommandations existent déjà dans ce fichier ; ne pas les dupliquer ni recalculer la classification.
+
+Le contrat web prévu est `evaluate_password(password: str) -> dict`, avec `strength` (weak, medium, strong) et `recommendations` (liste de chaînes). Un adaptateur pourra convertir le format existant sans changer l'inférence. Charger le modèle de confiance une fois par processus, contrôler les erreurs de chargement et ne pas retourner de résultats fictifs si le modèle est indisponible.
+
+## Contraintes non négociables
+
+Aucun réentraînement, aucune modification de la logique du modèle, aucune intégration de zxcvbn dans le web. zxcvbn a uniquement servi à la génération des pseudo-étiquettes pendant l'entraînement. Ne pas conserver les valeurs évaluées, leurs hash ni leurs caractéristiques ; ne pas les journaliser, afficher dans les erreurs ou stocker côté navigateur.
+
+## Limites scientifiques
+
+Le rapport d'entraînement fourni indique sur le test final une accuracy de 68,59 %, un F1 macro de 0,6508 et 53 erreurs critiques (12,77 % selon sa métrique : 53 sur 415 mots de passe faibles). Ces résultats portent sur des pseudo-étiquettes et ne garantissent pas la robustesse réelle. Les résultats de l'application seront présentés comme une estimation expérimentale, pas comme une certification de sécurité. Voir `ai/reports/rapport_entrainement.md`.
+
+## Validation future
+
+Comparer les réponses du web à celles du pipeline original sur des entrées synthétiques, vérifier les trois classes, le seuil, le contrôle de prudence, la limite de longueur, les recommandations et l'absence de conservation des valeurs. Les tests de l'étape 03 ne valident pas cette intégration.
