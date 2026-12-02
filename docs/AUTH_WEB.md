@@ -122,6 +122,62 @@ La limitation utilise actuellement le stockage
 en mémoire, adapté au développement local
 monoprocessus.
 
+### 3.6. Interface et navigation
+
+L'interface d'inscription est disponible dans :
+
+- templates/auth/register.html
+- templates/components/nav_auth.html
+
+La page hérite de base.html et réutilise la charte
+graphique commune ainsi que Bootstrap local.
+
+Le formulaire utilise la macro render_field pour
+afficher les champs et leurs erreurs de validation.
+
+Les champs de mot de passe disposent d'un mécanisme
+d'affichage et de masquage fourni par main.js.
+
+L'interface présente les contraintes de saisie et
+informe l'utilisateur du caractère obligatoire
+de l'authentification multifacteur.
+
+#### Navigation
+
+Le bouton d'inscription est visible uniquement
+pour les visiteurs sans authentification partielle.
+
+Les utilisateurs authentifiés et les utilisateurs
+en attente de validation MFA ne voient pas ce bouton.
+
+La visibilité des liens ne remplace pas les
+vérifications d'autorisation côté serveur.
+
+Les liens vers la connexion, le profil et la
+déconnexion seront ajoutés avec leurs routes.
+
+#### Compatibilité et sécurité
+
+- Interface responsive.
+- Aucun style ou script inline.
+- Aucune ressource externe.
+- Protection CSRF conservée.
+- Autocomplétion new-password pour les mots de passe.
+- Compatibilité avec la politique CSP existante.
+
+#### Tests
+
+Les tests spécifiques de l'interface se trouvent
+dans tests/test_auth_ui.py.
+
+Vérifications manuelles recommandées :
+- Mobile : 375 px.
+- Tablette : 768 px.
+- Ordinateur : 1440 px.
+- Navigation au clavier.
+- Affichage et masquage des mots de passe.
+- Absence d'erreurs CSP.
+
 ## 4. Tests automatisés
 
 Fichiers :

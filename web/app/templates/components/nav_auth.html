@@ -1,1 +1,16 @@
 {# Navigation du module Authentification et MFA #}
+
+{% if not current_user.is_authenticated
+      and "pending_user_id" not in session %}
+
+    <a href="{{ url_for('auth.register') }}"
+       class="btn btn-primary"
+       {% if request.endpoint == "auth.register" %}
+           aria-current="page"
+       {% endif %}>
+
+        S'inscrire
+
+    </a>
+
+{% endif %}
