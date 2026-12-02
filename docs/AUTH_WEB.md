@@ -142,6 +142,44 @@ L'interface présente les contraintes de saisie et
 informe l'utilisateur du caractère obligatoire
 de l'authentification multifacteur.
 
+
+### 3.7. Limitation des tentatives d'inscription
+
+La route POST /auth/register est limitée à 5 soumissions par minute et par adresse IP.
+
+La protection repose sur Flask-Limiter et la fonction get_remote_address.
+
+Les requêtes GET ne consomment pas le quota.
+Les soumissions valides, invalides ou en double qui atteignent le limiteur sont comptabilisées.
+
+Lorsque la limite est dépassée, le serveur retourne une réponse HTTP 429 accompagnée d'un message générique.
+
+Les en-têtes de limitation permettent notamment d'indiquer le délai avant une nouvelle tentative.
+
+Les compteurs sont indépendants par adresse IP, mais partagés entre les clients utilisant la même adresse IP.
+
+Les en-têtes X-Forwarded-For ne sont pas considérés comme fiables dans la configuration actuelle.
+
+#### Stockage et limites
+
+Le stockage memory:// est conservé pour le développement local monoprocessus.
+
+Les compteurs ne persistent pas après un redémarrage de l'application.
+
+Un stockage partagé serait nécessaire pour un déploiement multiprocessus en production.
+
+#### Tests
+
+Les tests complémentaires se trouvent dans :
+
+web/tests/test_auth_rate_limit.py
+
+Depuis le dossier web :
+
+    python -m pytest tests/test_auth_rate_limit.py -v
+
+Les protections supplémentaires par compte seront intégrées lors du développement de la connexion et du MFA.
+
 #### Navigation
 
 Le bouton d'inscription est visible uniquement
