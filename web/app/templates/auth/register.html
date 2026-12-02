@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+
+{% from "components/forms.html" import render_field %}
+
+{% block title %}
+Inscription — SécuLog
+{% endblock %}
+
+{% block content %}
+
+<section class="auth-container">
+
+    <div class="app-card">
+
+        <h1 class="h3 mb-3">
+            Créer un compte
+        </h1>
+
+        <p class="text-muted">
+            Inscrivez-vous pour accéder à votre
+            espace sécurisé.
+        </p>
+
+        <form method="POST"
+              action="{{ url_for('auth.register') }}">
+
+            {{ form.hidden_tag() }}
+
+            {{ render_field(
+                form.username,
+                autocomplete="username"
+            ) }}
+
+            {{ render_field(
+                form.email,
+                autocomplete="email"
+            ) }}
+
+            {{ render_field(
+                form.password,
+                autocomplete="new-password",
+                reveal=true
+            ) }}
+
+            {{ render_field(
+                form.confirm_password,
+                autocomplete="new-password",
+                reveal=true
+            ) }}
+
+            {{ form.submit(
+                class_="btn btn-primary w-100"
+            ) }}
+
+        </form>
+
+    </div>
+
+</section>
+
+{% endblock %}

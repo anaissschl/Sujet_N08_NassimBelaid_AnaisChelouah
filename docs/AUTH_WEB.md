@@ -78,6 +78,50 @@ La protection CSRF, la limitation des requêtes
 et l'uniformisation des réponses publiques seront
 raccordées lors de l'implémentation de la route HTTP.
 
+
+### 3.5. Route d'inscription
+
+Endpoint : auth.register
+
+URL : /auth/register
+
+Méthodes : GET et POST.
+
+La route GET affiche le formulaire RegistrationForm.
+
+La route POST valide le formulaire puis appelle
+le service register_user().
+
+Protections mises en place :
+
+- Protection CSRF obligatoire.
+- Limitation à 5 soumissions par minute et par IP.
+- Refus des utilisateurs déjà authentifiés.
+- Refus pendant une authentification partielle.
+- Rôle USER imposé par le service.
+- Réponses publiques identiques pour les doublons
+  et les inscriptions réussies.
+- Absence d'authentification automatique.
+- Gestion générique des erreurs internes.
+- Absence de réaffichage des mots de passe.
+
+Après traitement, une redirection HTTP 303 est
+effectuée vers l'accueil.
+
+Cette redirection sera adaptée lorsque la route
+auth.login sera disponible.
+
+Le template register.html hérite de base.html
+et réutilise le composant render_field.
+
+Tests spécifiques :
+
+    python -m pytest tests/test_auth_routes.py -v
+
+La limitation utilise actuellement le stockage
+en mémoire, adapté au développement local
+monoprocessus.
+
 ## 4. Tests automatisés
 
 Fichiers :
