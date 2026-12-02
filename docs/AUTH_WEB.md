@@ -160,6 +160,57 @@ Les compteurs sont indépendants par adresse IP, mais partagés entre les client
 
 Les en-têtes X-Forwarded-For ne sont pas considérés comme fiables dans la configuration actuelle.
 
+### 3.8. Tests fonctionnels et de sécurité complémentaires
+
+Les tests complémentaires sont regroupés dans :
+
+web/tests/test_auth_security.py
+
+Ils couvrent les scénarios suivants :
+
+- Inscriptions concurrentes avec le même
+  nom d'utilisateur.
+- Inscriptions concurrentes avec le même email.
+- Utilisation d'un sel aléatoire par Argon2id.
+- Manipulation des attributs sensibles.
+- Falsification des jetons CSRF.
+- Inscription pendant une authentification partielle.
+- Confidentialité des mots de passe et des hashes.
+
+Les tests de concurrence utilisent deux threads,
+des contextes Flask indépendants et une base
+SQLite temporaire sur disque.
+
+La synchronisation est réalisée avec threading.Barrier.
+
+Les autres tests utilisent les fixtures communes
+et une base SQLite temporaire en mémoire.
+
+Toutes les données utilisées sont synthétiques.
+
+La base de données réelle n'est jamais modifiée.
+
+#### Exécution
+
+Depuis le dossier web :
+
+    .\.venv\Scripts\python.exe -m pytest tests/test_auth_security.py -v
+
+#### Couverture attendue
+
+- Socle commun : 29 tests.
+- Formulaire : 14 tests.
+- Service : 14 tests.
+- Route : 10 tests.
+- Interface : 7 tests.
+- Limitation des tentatives : 6 tests.
+- Sécurité complémentaire : 7 tests.
+
+Total attendu : 87 tests.
+
+Cette suite ne remplace pas un audit de sécurité
+complet ni des tests de charge en production.
+
 #### Stockage et limites
 
 Le stockage memory:// est conservé pour le développement local monoprocessus.
