@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+
+{% block title %}Administration — SécuLog{% endblock %}
+
+{% block styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}">
+{% endblock %}
+
+{% block content %}
+{% set icons = url_for('static', filename='images/admin-icons.svg') %}
+<section class="admin-container" aria-labelledby="admin-title">
+    <header class="admin-header">
+        <span class="admin-header-icon">
+            <svg class="admin-icon" aria-hidden="true" focusable="false"><use href="{{ icons }}#shield"></use></svg>
+        </span>
+        <div>
+            <h1 id="admin-title">Administration</h1>
+            <p>Consultez et gérez les comptes utilisateurs de SécuLog.</p>
+        </div>
+    </header>
+
+    <section aria-labelledby="admin-stats-title">
+        <header class="admin-section-heading">
+            <h2 id="admin-stats-title">Statistiques des comptes</h2>
+            <p>Vue d’ensemble des comptes utilisateurs.</p>
+        </header>
+        <dl class="admin-stats">
+            {% for label, icon, count in [('Comptes utilisateurs', 'users', listing.total), ('Comptes actifs', 'active', listing.active), ('Comptes désactivés', 'inactive', listing.inactive)] %}
+                <div class="app-card admin-stat">
+                    <dt>
+                        <span class="admin-stat-icon admin-stat-{{ icon }}">
+                            <svg class="admin-icon" aria-hidden="true" focusable="false"><use href="{{ icons }}#{{ icon }}"></use></svg>
+                        </span>
+                        {{ label }}
+                    </dt>
+                    <dd>{{ count }}</dd>
+                </div>
+            {% endfor %}
+        </dl>
+    </section>
+
+    <section class="app-card admin-accounts" aria-labelledby="admin-accounts-title">
+        <header class="admin-section-heading">
+            <h2 id="admin-accounts-title">Gestion des comptes</h2>
+            <p>Consultez les informations et le statut des utilisateurs.</p>
+        </header>
+
+        <form class="admin-filters" method="get" action="{{ url_for('admin.index') }}">
+            <div>
+                <label class="form-label" for="admin-query">Rechercher un utilisateur</label>
+                <input class="form-control" id="admin-query" name="q" type="search" maxlength="100"
+                       placeholder="Nom d’utilisateur ou e-mail" value="{{ query }}">
+            </div>
+            <div>
+                <label class="form-label" for="admin-status">Statut du compte</label>
+                <select class="form-select" id="admin-status" name="status">
+                    {% for value, label in [('all', 'Tous les comptes'), ('active', 'Actifs'), ('inactive', 'Désactivés')] %}
+                        <option value="{{ value }}"{% if status == value %} selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <button class="btn btn-primary" type="submit">Rechercher</button>
+            {% if query or status != 'all' %}
+                <a class="admin-reset" href="{{ url_for('admin.index') }}">Réinitialiser les filtres</a>
+            {% endif %}
+        </form>
+
+        <div class="admin-table-scroll" role="region" aria-labelledby="admin-accounts-title" tabindex="0">
+            <table class="admin-table">
+                <caption class="visually-hidden">Informations des comptes utilisateurs</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">Utilisateur</th>
+                        <th scope="col">Rôle</th>
+                        <th scope="col">MFA</th>
+                        <th scope="col">Statut</th>
+                        <th scope="col">Date de création</th>
+                        <th scope="col">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for account in listing.accounts %}
+                        <tr>
+                            <th class="admin-identity" scope="row">
+                                <strong>{{ account.username }}</strong>
+                                <span>{{ account.email }}</span>
+                            </th>
+                            <td>{{ account.role }}</td>
+                            <td>
+                                <span class="admin-mfa">
+                                    <svg class="admin-icon" aria-hidden="true" focusable="false"><use href="{{ icons }}#shield"></use></svg>
+                                    {{ 'Activée' if account.mfa_enabled else 'Non activée' }}
+                                </span>
+                            </td>
+                            <td><span class="admin-badge {{ 'admin-badge-active' if account.is_active else 'admin-badge-inactive' }}">
+                                {{ 'Actif' if account.is_active else 'Désactivé' }}
+                            </span></td>
+                            <td><time datetime="{{ account.created_at.isoformat() }}Z">{{ account.created_at.strftime('%d/%m/%Y') }}</time></td>
+                            <td><span aria-hidden="true">—</span><span class="visually-hidden">Action indisponible</span></td>
+                        </tr>
+                    {% else %}
+                        <tr><td colspan="6" class="admin-table-pending">
+                            {{ 'Aucun compte utilisateur enregistré.' if not listing.total else 'Aucun compte ne correspond à votre recherche.' }}
+                        </td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <div class="admin-listing-footer">
+            <p>Affichage de {{ listing.accounts | length }} sur {{ listing.matches }} comptes trouvés</p>
+            {% if listing.matches %}
+                <nav class="admin-pagination" aria-label="Pagination des comptes">
+                    {% if listing.page > 1 %}
+                        <a class="btn btn-outline-secondary" href="{{ url_for('admin.index', q=query, status=status, page=listing.page - 1) }}" rel="prev">Précédente</a>
+                    {% endif %}
+                    <span aria-current="page">Page {{ listing.page }} sur {{ listing.pages }}</span>
+                    {% if listing.page < listing.pages %}
+                        <a class="btn btn-outline-secondary" href="{{ url_for('admin.index', q=query, status=status, page=listing.page + 1) }}" rel="next">Suivante</a>
+                    {% endif %}
+                </nav>
+            {% endif %}
+        </div>
+    </section>
+
+    <p class="admin-permissions">
+        <svg class="admin-icon" aria-hidden="true" focusable="false"><use href="{{ icons }}#shield"></use></svg>
+        <span>L’accès est réservé aux administrateurs. La gestion concerne les comptes utilisateurs (rôle USER).</span>
+    </p>
+</section>
+{% endblock %}
