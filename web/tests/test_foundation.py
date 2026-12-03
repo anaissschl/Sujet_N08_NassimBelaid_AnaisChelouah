@@ -62,8 +62,10 @@ def test_database_initialization(foundation_app):
 
         tables = inspect(db.engine).get_table_names()
 
-        assert tables == ["users"]
-
+        assert set(tables) == {
+            "users",
+            "auth_sessions"
+}
 
 # 3. Isolation des routes de test
 
