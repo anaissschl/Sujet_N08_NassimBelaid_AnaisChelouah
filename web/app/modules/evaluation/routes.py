@@ -4,7 +4,12 @@ from ...extensions import limiter
 from ...security.permissions import authenticated_required
 from . import evaluation_bp
 from .forms import MAX_PASSWORD_LENGTH, PasswordEvaluationForm
-from .services import EvaluationUnavailableError, evaluate_password, is_evaluation_simulated
+from .services import (
+    EvaluationUnavailableError,
+    evaluate_password,
+    is_evaluation_simulated,
+    recommendations_are_approved,
+)
 
 
 _STRENGTH_DISPLAY = {
@@ -22,9 +27,7 @@ def _get_strength_display(result):
     recommendations = result.get("recommendations")
     if not isinstance(strength, str) or strength not in _STRENGTH_DISPLAY:
         return None
-    if not isinstance(recommendations, list) or not all(
-        isinstance(item, str) for item in recommendations
-    ):
+    if not recommendations_are_approved(strength, recommendations):
         return None
 
     return _STRENGTH_DISPLAY[strength]

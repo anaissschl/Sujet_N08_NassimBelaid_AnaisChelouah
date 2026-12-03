@@ -1,0 +1,18 @@
+{% macro render_recommendations(recommendations, simulated) %}
+<section class="app-card mt-4" aria-labelledby="evaluation-recommendations-title">
+    <h2 id="evaluation-recommendations-title" class="h4 mb-3">Recommandations</h2>
+    {% if simulated %}
+        <p class="text-muted">En mode simulé, les conseils sont génériques et fictifs.</p>
+    {% endif %}
+    {% if recommendations %}
+        <p>Voici des conseils pour améliorer vos mots de passe.</p>
+        <ul id="evaluation-recommendation-list" class="mb-0 ps-4">
+            {% for recommendation in recommendations %}
+                <li{% if not loop.last %} class="mb-2"{% endif %}>{{ recommendation }}</li>
+            {% endfor %}
+        </ul>
+    {% else %}
+        <p class="mb-0">Aucune recommandation supplémentaire n’est disponible pour cette évaluation.</p>
+    {% endif %}
+</section>
+{% endmacro %}

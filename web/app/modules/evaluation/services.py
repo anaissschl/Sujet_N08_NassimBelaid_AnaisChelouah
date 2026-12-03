@@ -72,3 +72,11 @@ def evaluate_password(password: str) -> dict:
         "strength": scenario,
         "recommendations": list(_MOCK_RECOMMENDATIONS[scenario]),
     }
+
+
+def recommendations_are_approved(strength: str, recommendations: object) -> bool:
+    """Validate displayable recommendations against the active backend's catalog."""
+    approved = _MOCK_RECOMMENDATIONS.get(strength)
+    return approved is not None and isinstance(recommendations, list) and all(
+        isinstance(item, str) and item in approved for item in recommendations
+    )

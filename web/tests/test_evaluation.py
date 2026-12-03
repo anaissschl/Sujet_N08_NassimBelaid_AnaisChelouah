@@ -141,6 +141,23 @@ def test_empty_recommendations_follow_the_same_contract(evaluation_app, monkeypa
         }
 
 
+def test_approved_recommendations_follow_the_scenario_catalog(evaluation_app):
+    application = evaluation_app(SECULOG_ENV="development", EVALUATION_MOCK_ENABLED=True)
+
+    with application.app_context():
+        result = evaluate_password("Synthetic-Catalog-Example!5")
+
+    strength = result["strength"]
+    approved = result["recommendations"]
+    assert services.recommendations_are_approved(strength, approved)
+    assert services.recommendations_are_approved(strength, approved[:1])
+    assert services.recommendations_are_approved(strength, [])
+    assert not services.recommendations_are_approved("strong", approved)
+    assert not services.recommendations_are_approved(strength, tuple(approved))
+    assert not services.recommendations_are_approved(strength, [False])
+    assert not services.recommendations_are_approved(strength, ["Synthetic-Unknown-Advice"])
+
+
 def test_evaluation_without_an_app_context_is_unavailable():
     assert not is_evaluation_simulated()
     with pytest.raises(EvaluationUnavailableError, match="contexte"):

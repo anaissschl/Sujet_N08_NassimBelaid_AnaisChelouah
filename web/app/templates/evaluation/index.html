@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "components/forms.html" import render_field %}
 {% from "evaluation/_result.html" import render_result %}
+{% from "evaluation/_recommendations.html" import render_recommendations %}
 
 {% block title %}Évaluation de mot de passe — SécuLog{% endblock %}
 
@@ -45,6 +46,7 @@
 
     {% if strength_display is not none %}
         {{ render_result(strength_display, simulated) }}
+        {{ render_recommendations(evaluation_result.recommendations, simulated) }}
     {% endif %}
 </section>
 {% endblock %}

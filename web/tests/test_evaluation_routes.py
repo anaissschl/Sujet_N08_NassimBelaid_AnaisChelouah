@@ -1,19 +1,21 @@
 from html import escape, unescape
 from html.parser import HTMLParser
 from logging import INFO
+from re import findall
 from unittest.mock import Mock
 
 import pytest
-from flask import session, template_rendered
+from flask import render_template_string, session, template_rendered
 from flask_wtf.csrf import generate_csrf
 from werkzeug.datastructures import MultiDict
 
 from app.modules.evaluation import routes
 from app.modules.evaluation.forms import PasswordEvaluationForm
-from app.modules.evaluation.services import EvaluationUnavailableError
+from app.modules.evaluation.services import EvaluationUnavailableError, evaluate_password
 
 
 URL = "/evaluation/"
+RECOMMENDATIONS_TITLE = 'id="evaluation-recommendations-title"'
 
 
 class EvaluationPage(HTMLParser):
@@ -45,7 +47,13 @@ def evaluation_call(app, monkeypatch):
 def _form_token(client):
     response = client.get(URL)
     assert response.status_code == 200
+    assert RECOMMENDATIONS_TITLE not in response.get_data(as_text=True)
     return EvaluationPage(response).input("csrf_token")["value"]
+
+
+def _recommendation_items(html):
+    content = html.partition('<ul id="evaluation-recommendation-list"')[2].partition("</ul>")[0]
+    return [unescape(item) for item in findall(r"<li\b[^>]*>(.*?)</li>", content)]
 
 
 @pytest.mark.parametrize("data, error", [
@@ -169,7 +177,7 @@ def test_post_forwards_exact_password_and_keeps_result_in_template_context(
     assert result.keys() == {"strength", "recommendations"}
     assert result["strength"] == "medium"
     assert result["recommendations"]
-    assert result["recommendations"][0] not in response.get_data(as_text=True)
+    assert _recommendation_items(response.get_data(as_text=True)) == result["recommendations"]
 
 
 @pytest.mark.parametrize("profile, scenario", [
@@ -193,6 +201,7 @@ def test_unavailable_configuration_displays_no_fallback(
         assert "Le service d’évaluation est actuellement indisponible." in html
         assert "Mode simulé." not in html
         assert 'id="evaluation-result-title"' not in html
+        assert RECOMMENDATIONS_TITLE not in html
     evaluation_call.assert_called_once_with(password)
 
 
@@ -222,6 +231,7 @@ def test_submitted_password_is_never_exposed(
     assert response.status_code == status
     assert message in html
     assert ('id="evaluation-result-title"' in html) == (outcome == "success")
+    assert (RECOMMENDATIONS_TITLE in html) == (outcome == "success")
     assert "Mode simulé." in html
     assert "Les mots de passe soumis ne sont ni enregistrés ni journalisés." in html
     assert EvaluationPage(response).input("password")["value"] == ""
@@ -327,6 +337,8 @@ def test_evaluation_page_uses_local_assets_and_common_security_headers(user_clie
 ])
 def test_simulated_strength_result(app, user_client, evaluation_call, scenario, label, segments):
     app.config["EVALUATION_MOCK_SCENARIO"] = scenario
+    with app.app_context():
+        expected_recommendations = evaluate_password("x")["recommendations"]
     response = user_client.post(URL, data={"csrf_token": _form_token(user_client), "password": "x"})
 
     assert response.status_code == 200
@@ -336,8 +348,15 @@ def test_simulated_strength_result(app, user_client, evaluation_call, scenario, 
     assert "Simulé</span>" in html
     assert "Ce résultat est fictif." in html
     assert "Une estimation de robustesse ne garantit pas la sécurité du mot de passe." in html
+    assert "En mode simulé, les conseils sont génériques et fictifs." in html
+    assert _recommendation_items(html) == expected_recommendations
+    assert html.index('id="evaluation-result-title"') < html.index(RECOMMENDATIONS_TITLE)
 
     page = EvaluationPage(response)
+    assert any(
+        tag == "section" and attrs.get("aria-labelledby") == "evaluation-recommendations-title"
+        for tag, attrs in page.tags
+    )
     assert any(attrs.get("aria-labelledby") == "evaluation-result-title" for tag, attrs in page.tags if tag == "section")
     assert any(attrs.get("id") == "evaluation-result-title" for tag, attrs in page.tags if tag == "h2")
     assert ("div", {"class": "strength-meter mb-3", "aria-hidden": "true"}) in page.tags
@@ -351,6 +370,7 @@ def test_simulated_strength_result(app, user_client, evaluation_call, scenario, 
 
 def test_strength_result_is_specific_to_current_submission(app, user_client, evaluation_call):
     token = _form_token(user_client)
+    previous_recommendations = []
     for scenario, previous in (("weak", "strong"), ("strong", "weak")):
         app.config["EVALUATION_MOCK_SCENARIO"] = scenario
         response = user_client.post(URL, data={"csrf_token": token, "password": "x"})
@@ -358,10 +378,15 @@ def test_strength_result_is_specific_to_current_submission(app, user_client, eva
         html = response.get_data(as_text=True)
         assert f"strength-label strength-{scenario}" in html
         assert f"strength-label strength-{previous}" not in html
+        items = _recommendation_items(html)
+        assert items
+        assert not set(items).intersection(previous_recommendations)
+        previous_recommendations = items
 
     invalid = user_client.post(URL, data={"csrf_token": token, "password": ""})
     assert invalid.status_code == 400
     assert 'id="evaluation-result-title"' not in invalid.get_data(as_text=True)
+    assert RECOMMENDATIONS_TITLE not in invalid.get_data(as_text=True)
     assert 'id="evaluation-result-title"' not in user_client.get(URL).get_data(as_text=True)
     assert evaluation_call.call_count == 2
 
@@ -393,6 +418,7 @@ def test_malformed_service_result_is_rejected(app, user_client, evaluation_call,
     html = response.get_data(as_text=True)
     assert "Une erreur est survenue pendant l’évaluation." in html
     assert 'id="evaluation-result-title"' not in html
+    assert RECOMMENDATIONS_TITLE not in html
     assert password not in unescape(html)
     assert "Synthetic-Invalid-Strength" not in html + caplog.text
     assert password not in caplog.text
@@ -411,3 +437,66 @@ def test_simulation_badge_is_conditional(user_client, evaluation_call, monkeypat
     assert "Simulé</span>" not in html
     assert "Ce résultat est fictif." not in html
     assert "actuellement indisponible" not in html
+    assert "Aucune recommandation supplémentaire n’est disponible pour cette évaluation." in html
+    assert "En mode simulé, les conseils sont génériques et fictifs." not in html
+
+
+@pytest.mark.parametrize("count", [0, 1], ids=["empty", "single"])
+def test_recommendation_list_supports_empty_and_single_result(app, user_client, evaluation_call, count):
+    with app.app_context():
+        result = evaluate_password("x")
+    result["recommendations"] = result["recommendations"][:count]
+    evaluation_call.return_value = result
+
+    response = user_client.post(URL, data={"csrf_token": _form_token(user_client), "password": "x"})
+    html = response.get_data(as_text=True)
+    assert response.status_code == 200
+    assert RECOMMENDATIONS_TITLE in html
+    assert _recommendation_items(html) == result["recommendations"]
+    assert ('id="evaluation-recommendation-list"' in html) == bool(count)
+    assert ("Aucune recommandation supplémentaire n’est disponible" in html) == (count == 0)
+
+
+@pytest.mark.parametrize("advice", [
+    pytest.param("Synthetic-Outside-Catalog", id="unknown"),
+    pytest.param("Conseil : Synthetic-Recommendation-Marker<&>", id="echoed-password"),
+    pytest.param("<script>Synthetic-Unsafe-Advice</script>", id="html"),
+])
+def test_unapproved_recommendations_are_not_exposed(app, user_client, evaluation_call, caplog, advice):
+    password = "Synthetic-Recommendation-Marker<&>"
+    token = _form_token(user_client)
+    cookie_name = app.config["SESSION_COOKIE_NAME"]
+    cookie_before = user_client.get_cookie(cookie_name).value
+    evaluation_call.return_value = {"strength": "medium", "recommendations": [advice]}
+
+    with caplog.at_level("DEBUG"):
+        response = user_client.post(URL, data={"csrf_token": token, "password": password})
+
+    html = response.get_data(as_text=True)
+    assert response.status_code == 500
+    assert "Une erreur est survenue pendant l’évaluation." in html
+    assert 'id="evaluation-result-title"' not in html
+    assert RECOMMENDATIONS_TITLE not in html
+    assert EvaluationPage(response).input("password")["value"] == ""
+    assert response.headers["Cache-Control"] == "no-store"
+    assert "Location" not in response.headers
+    cookie_after = user_client.get_cookie(cookie_name).value
+    assert cookie_after == cookie_before
+    stored = app.session_interface.get_signing_serializer(app).loads(cookie_after)
+    for sensitive in (advice, password):
+        assert sensitive not in unescape(html)
+        assert sensitive not in caplog.text
+        assert sensitive not in repr(stored)
+
+
+def test_recommendation_macro_uses_jinja_autoescaping(app):
+    advice = "<strong>Synthetic-Escaping-Example</strong> & texte"
+    with app.app_context():
+        html = render_template_string(
+            '{% from "evaluation/_recommendations.html" import render_recommendations %}'
+            '{{ render_recommendations(advice, true) }}',
+            advice=[advice],
+        )
+
+    assert escape(advice) in html
+    assert advice not in html
