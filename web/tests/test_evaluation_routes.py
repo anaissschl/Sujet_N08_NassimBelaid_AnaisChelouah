@@ -106,6 +106,7 @@ def test_authorized_roles_can_load_form_and_submit(request, client_fixture, eval
     response = client.get(URL)
     assert response.status_code == 200
     evaluation_call.assert_not_called()
+    assert 'id="evaluation-result-title"' not in response.get_data(as_text=True)
     page = EvaluationPage(response)
     assert ("form", {"method": "post", "action": URL, "autocomplete": "off"}) in page.tags
     field = page.input("password")
@@ -126,7 +127,7 @@ def test_authorized_roles_can_load_form_and_submit(request, client_fixture, eval
 
     response = client.post(URL, data={"csrf_token": csrf_field["value"], "password": "x"})
     assert response.status_code == 200
-    assert "Évaluation terminée." in response.get_data(as_text=True)
+    assert "Résultat de l’évaluation" in response.get_data(as_text=True)
     evaluation_call.assert_called_once_with("x")
 
 
@@ -191,12 +192,12 @@ def test_unavailable_configuration_displays_no_fallback(
         html = page.get_data(as_text=True)
         assert "Le service d’évaluation est actuellement indisponible." in html
         assert "Mode simulé." not in html
-        assert "Évaluation terminée." not in html
+        assert 'id="evaluation-result-title"' not in html
     evaluation_call.assert_called_once_with(password)
 
 
 @pytest.mark.parametrize("outcome, status, message", [
-    ("success", 200, "Évaluation terminée."),
+    ("success", 200, "Résultat de l’évaluation"),
     ("invalid", 400, "La limite est de 72 caractères."),
     ("unavailable", 503, "Le service d’évaluation est actuellement indisponible."),
     ("unexpected", 500, "Une erreur est survenue pendant l’évaluation."),
@@ -220,6 +221,7 @@ def test_submitted_password_is_never_exposed(
     html = response.get_data(as_text=True)
     assert response.status_code == status
     assert message in html
+    assert ('id="evaluation-result-title"' in html) == (outcome == "success")
     assert "Mode simulé." in html
     assert "Les mots de passe soumis ne sont ni enregistrés ni journalisés." in html
     assert EvaluationPage(response).input("password")["value"] == ""
@@ -308,8 +310,104 @@ def test_evaluation_page_uses_local_assets_and_common_security_headers(user_clie
     page = EvaluationPage(response)
     assert [attrs["src"] for tag, attrs in page.tags if tag == "script"] == ["/static/js/main.js"]
     assert all(attrs["href"].startswith("/static/") for tag, attrs in page.tags if tag == "link")
+    assert any(
+        attrs.get("href") == "/static/css/evaluation.css" for tag, attrs in page.tags if tag == "link"
+    )
     assert not any(
-        tag == "style" or any(key.startswith("on") for key in attrs)
+        tag == "style" or "style" in attrs or any(key.startswith("on") for key in attrs)
         for tag, attrs in page.tags
     )
     evaluation_call.assert_not_called()
+
+
+@pytest.mark.parametrize("scenario, label, segments", [
+    ("weak", "Faible", 1),
+    ("medium", "Moyen", 2),
+    ("strong", "Fort", 3),
+])
+def test_simulated_strength_result(app, user_client, evaluation_call, scenario, label, segments):
+    app.config["EVALUATION_MOCK_SCENARIO"] = scenario
+    response = user_client.post(URL, data={"csrf_token": _form_token(user_client), "password": "x"})
+
+    assert response.status_code == 200
+    evaluation_call.assert_called_once_with("x")
+    html = response.get_data(as_text=True)
+    assert f'<strong class="strength-label strength-{scenario}">{label}</strong>' in html
+    assert "Simulé</span>" in html
+    assert "Ce résultat est fictif." in html
+    assert "Une estimation de robustesse ne garantit pas la sécurité du mot de passe." in html
+
+    page = EvaluationPage(response)
+    assert any(attrs.get("aria-labelledby") == "evaluation-result-title" for tag, attrs in page.tags if tag == "section")
+    assert any(attrs.get("id") == "evaluation-result-title" for tag, attrs in page.tags if tag == "h2")
+    assert ("div", {"class": "strength-meter mb-3", "aria-hidden": "true"}) in page.tags
+    expected_segments = [f"strength-segment strength-segment-active strength-{scenario}"] * segments
+    expected_segments += ["strength-segment"] * (3 - segments)
+    assert [
+        attrs["class"] for tag, attrs in page.tags
+        if tag == "span" and "strength-segment" in attrs.get("class", "").split()
+    ] == expected_segments
+
+
+def test_strength_result_is_specific_to_current_submission(app, user_client, evaluation_call):
+    token = _form_token(user_client)
+    for scenario, previous in (("weak", "strong"), ("strong", "weak")):
+        app.config["EVALUATION_MOCK_SCENARIO"] = scenario
+        response = user_client.post(URL, data={"csrf_token": token, "password": "x"})
+        assert response.status_code == 200
+        html = response.get_data(as_text=True)
+        assert f"strength-label strength-{scenario}" in html
+        assert f"strength-label strength-{previous}" not in html
+
+    invalid = user_client.post(URL, data={"csrf_token": token, "password": ""})
+    assert invalid.status_code == 400
+    assert 'id="evaluation-result-title"' not in invalid.get_data(as_text=True)
+    assert 'id="evaluation-result-title"' not in user_client.get(URL).get_data(as_text=True)
+    assert evaluation_call.call_count == 2
+
+
+@pytest.mark.parametrize("result", [
+    pytest.param(None, id="missing-result"),
+    pytest.param(["medium"], id="not-a-dict"),
+    pytest.param({"recommendations": []}, id="missing-strength"),
+    pytest.param({"strength": ["medium"], "recommendations": []}, id="non-text-strength"),
+    pytest.param({"strength": '<script>Synthetic-Invalid-Strength</script>', "recommendations": []}, id="unknown-html-strength"),
+    pytest.param({"strength": "medium"}, id="missing-recommendations"),
+    pytest.param({"strength": "medium", "recommendations": [False]}, id="non-text-recommendation"),
+])
+def test_malformed_service_result_is_rejected(app, user_client, evaluation_call, caplog, result):
+    token = _form_token(user_client)
+    password = "Synthetic-Private-Submission<&>"
+    evaluation_call.return_value = result
+    rendered = []
+
+    def record_result(sender, template, context):
+        rendered.append(context["evaluation_result"])
+
+    with template_rendered.connected_to(record_result, app), caplog.at_level("DEBUG"):
+        response = user_client.post(URL, data={"csrf_token": token, "password": password})
+
+    assert response.status_code == 500
+    assert response.headers["Cache-Control"] == "no-store"
+    assert rendered == [None]
+    html = response.get_data(as_text=True)
+    assert "Une erreur est survenue pendant l’évaluation." in html
+    assert 'id="evaluation-result-title"' not in html
+    assert password not in unescape(html)
+    assert "Synthetic-Invalid-Strength" not in html + caplog.text
+    assert password not in caplog.text
+    assert EvaluationPage(response).input("password")["value"] == ""
+    evaluation_call.assert_called_once_with(password)
+
+
+def test_simulation_badge_is_conditional(user_client, evaluation_call, monkeypatch):
+    monkeypatch.setattr(routes, "is_evaluation_simulated", lambda: False)
+    evaluation_call.return_value = {"strength": "medium", "recommendations": []}
+    response = user_client.post(URL, data={"csrf_token": _form_token(user_client), "password": "x"})
+
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert "Résultat de l’évaluation" in html
+    assert "Simulé</span>" not in html
+    assert "Ce résultat est fictif." not in html
+    assert "actuellement indisponible" not in html

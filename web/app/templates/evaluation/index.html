@@ -1,7 +1,12 @@
 {% extends "base.html" %}
 {% from "components/forms.html" import render_field %}
+{% from "evaluation/_result.html" import render_result %}
 
 {% block title %}Évaluation de mot de passe — SécuLog{% endblock %}
+
+{% block styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/evaluation.css') }}">
+{% endblock %}
 
 {% block content %}
 <section class="evaluation-container" aria-labelledby="evaluation-title">
@@ -19,9 +24,7 @@
     <div class="app-card">
         {% if service_error %}
             <div class="alert alert-danger" role="alert">{{ service_error }}</div>
-        {% elif evaluation_result is not none %}
-            <div class="alert alert-success" role="status">Évaluation terminée.</div>
-        {% elif not simulated %}
+        {% elif not simulated and evaluation_result is none %}
             <div class="alert alert-secondary" role="status">Le service d’évaluation est actuellement indisponible.</div>
         {% endif %}
 
@@ -39,5 +42,9 @@
             Les mots de passe soumis ne sont ni enregistrés ni journalisés.
         </p>
     </div>
+
+    {% if strength_display is not none %}
+        {{ render_result(strength_display, simulated) }}
+    {% endif %}
 </section>
 {% endblock %}
