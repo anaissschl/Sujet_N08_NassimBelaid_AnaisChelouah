@@ -1,0 +1,315 @@
+from html import escape, unescape
+from html.parser import HTMLParser
+from logging import INFO
+from unittest.mock import Mock
+
+import pytest
+from flask import session, template_rendered
+from flask_wtf.csrf import generate_csrf
+from werkzeug.datastructures import MultiDict
+
+from app.modules.evaluation import routes
+from app.modules.evaluation.forms import PasswordEvaluationForm
+from app.modules.evaluation.services import EvaluationUnavailableError
+
+
+URL = "/evaluation/"
+
+
+class EvaluationPage(HTMLParser):
+    def __init__(self, response):
+        super().__init__()
+        self.tags = []
+        self.feed(response.get_data(as_text=True))
+
+    def handle_starttag(self, tag, attrs):
+        self.tags.append((tag, dict(attrs)))
+
+    def input(self, name):
+        return next(
+            attrs for tag, attrs in self.tags
+            if tag == "input" and attrs.get("name") == name
+        )
+
+
+@pytest.fixture
+def evaluation_call(app, monkeypatch):
+    app.config.update(
+        SECULOG_ENV="test", EVALUATION_MOCK_ENABLED=True, EVALUATION_MOCK_SCENARIO="medium"
+    )
+    evaluate = Mock(wraps=routes.evaluate_password)
+    monkeypatch.setattr(routes, "evaluate_password", evaluate)
+    return evaluate
+
+
+def _form_token(client):
+    response = client.get(URL)
+    assert response.status_code == 200
+    return EvaluationPage(response).input("csrf_token")["value"]
+
+
+@pytest.mark.parametrize("data, error", [
+    pytest.param({}, "Saisissez un mot de passe.", id="missing"),
+    pytest.param({"password": ""}, "Saisissez un mot de passe.", id="empty"),
+    pytest.param({"password": "x" * 73}, "La limite est de 72 caractères.", id="too-long"),
+])
+def test_form_rejects_invalid_input(app, data, error):
+    with app.test_request_context(method="POST"):
+        form = PasswordEvaluationForm(MultiDict({**data, "csrf_token": generate_csrf()}))
+
+        assert not form.validate()
+        assert form.errors == {"password": [error]}
+
+
+@pytest.mark.parametrize("password", [
+    pytest.param("x", id="one-character"),
+    pytest.param("x" * 72, id="72-ascii-characters"),
+    pytest.param("🔐" * 72, id="72-unicode-code-points"),
+    pytest.param("  ", id="spaces-only"),
+    pytest.param("  e\u0301🔐<&>  ", id="mixed-unicode-and-spaces"),
+])
+def test_form_preserves_valid_input(app, password):
+    with app.test_request_context(method="POST"):
+        form = PasswordEvaluationForm(MultiDict({
+            "password": password, "csrf_token": generate_csrf(),
+        }))
+
+        assert form.validate(), form.errors
+        assert form.password.data == password
+
+
+@pytest.mark.parametrize("identity", ["anonymous", "pending-mfa", "disabled"])
+def test_get_and_valid_csrf_post_require_full_authentication(
+    app, client, user_client, make_user, evaluation_call, identity
+):
+    if identity == "pending-mfa":
+        client = user_client
+        with client.session_transaction() as state:
+            state["pending_user_id"] = state["_user_id"]
+    elif identity == "disabled":
+        client = app.test_client(user=make_user("disabled_evaluator", active=False))
+
+    with app.test_request_context():
+        token = generate_csrf()
+        seed = session["csrf_token"]
+    with client.session_transaction() as state:
+        state["csrf_token"] = seed
+
+    assert client.get(URL).status_code == 401
+    assert client.post(URL, data={"csrf_token": token, "password": "Synthetic!7"}).status_code == 401
+    evaluation_call.assert_not_called()
+
+
+@pytest.mark.parametrize("client_fixture", ["user_client", "admin_client"])
+def test_authorized_roles_can_load_form_and_submit(request, client_fixture, evaluation_call):
+    client = request.getfixturevalue(client_fixture)
+    response = client.get(URL)
+    assert response.status_code == 200
+    evaluation_call.assert_not_called()
+    page = EvaluationPage(response)
+    assert ("form", {"method": "post", "action": URL, "autocomplete": "off"}) in page.tags
+    field = page.input("password")
+    assert field["type"] == "password"
+    assert field["value"] == ""
+    assert field["autocomplete"] == "off"
+    assert field["aria-describedby"] == "password-help"
+    assert "required" in field
+    assert "maxlength" not in field
+    toggle = next(attrs for tag, attrs in page.tags if tag == "button" and "data-password-toggle" in attrs)
+    assert toggle["aria-controls"] == field["id"]
+    assert toggle["aria-pressed"] == "false"
+    assert toggle["type"] == "button"
+    assert page.input("submit")["value"] == "Évaluer la robustesse"
+    csrf_field = page.input("csrf_token")
+    assert csrf_field["type"] == "hidden"
+    assert csrf_field["value"]
+
+    response = client.post(URL, data={"csrf_token": csrf_field["value"], "password": "x"})
+    assert response.status_code == 200
+    assert "Évaluation terminée." in response.get_data(as_text=True)
+    evaluation_call.assert_called_once_with("x")
+
+
+@pytest.mark.parametrize("data", [{}, {"password": ""}], ids=["missing", "empty"])
+def test_invalid_post_returns_field_error_without_evaluation(user_client, evaluation_call, data):
+    token = _form_token(user_client)
+    response = user_client.post(URL, data={**data, "csrf_token": token})
+
+    assert response.status_code == 400
+    assert "Saisissez un mot de passe." in response.get_data(as_text=True)
+    assert EvaluationPage(response).input("password")["aria-invalid"] == "true"
+    evaluation_call.assert_not_called()
+
+
+@pytest.mark.parametrize("password", [
+    pytest.param("x" * 72, id="72-ascii-characters"),
+    pytest.param("🔐" * 72, id="72-unicode-code-points"),
+    pytest.param("  e\u0301🔐<&>  ", id="mixed-unicode-and-spaces"),
+])
+def test_post_forwards_exact_password_and_keeps_result_in_template_context(
+    app, user_client, evaluation_call, password
+):
+    token = _form_token(user_client)
+    rendered = []
+
+    def record_template(sender, template, context):
+        rendered.append((template.name, context["evaluation_result"]))
+        assert context["form"].password.data is None
+        assert context["form"].password.raw_data is None
+
+    with template_rendered.connected_to(record_template, app):
+        response = user_client.post(URL, data={"csrf_token": token, "password": password})
+
+    assert response.status_code == 200
+    evaluation_call.assert_called_once_with(password)
+    assert len(rendered) == 1
+    template, result = rendered[0]
+    assert template == "evaluation/index.html"
+    assert result.keys() == {"strength", "recommendations"}
+    assert result["strength"] == "medium"
+    assert result["recommendations"]
+    assert result["recommendations"][0] not in response.get_data(as_text=True)
+
+
+@pytest.mark.parametrize("profile, scenario", [
+    pytest.param("production", "medium", id="production"),
+    pytest.param("test", "unknown", id="invalid-scenario"),
+])
+def test_unavailable_configuration_displays_no_fallback(
+    app, user_client, evaluation_call, profile, scenario
+):
+    app.config.update(SECULOG_ENV=profile, EVALUATION_MOCK_SCENARIO=scenario, TESTING=profile == "test")
+    get_response = user_client.get(URL)
+    token = EvaluationPage(get_response).input("csrf_token")["value"]
+    evaluation_call.assert_not_called()
+
+    password = "Synthetic-Unavailable-Configuration!8"
+    response = user_client.post(URL, data={"csrf_token": token, "password": password})
+    assert get_response.status_code == 200
+    assert response.status_code == 503
+    for page in (get_response, response):
+        html = page.get_data(as_text=True)
+        assert "Le service d’évaluation est actuellement indisponible." in html
+        assert "Mode simulé." not in html
+        assert "Évaluation terminée." not in html
+    evaluation_call.assert_called_once_with(password)
+
+
+@pytest.mark.parametrize("outcome, status, message", [
+    ("success", 200, "Évaluation terminée."),
+    ("invalid", 400, "La limite est de 72 caractères."),
+    ("unavailable", 503, "Le service d’évaluation est actuellement indisponible."),
+    ("unexpected", 500, "Une erreur est survenue pendant l’évaluation."),
+])
+def test_submitted_password_is_never_exposed(
+    app, user_client, evaluation_call, caplog, outcome, status, message
+):
+    marker = "Synthetic-Confidential-7f2c"
+    password = f"  {marker}<&\"'🔐  "
+    if outcome == "invalid":
+        password += "x" * (73 - len(password))
+    elif outcome == "unavailable":
+        evaluation_call.side_effect = EvaluationUnavailableError(password)
+    elif outcome == "unexpected":
+        evaluation_call.side_effect = RuntimeError(password)
+
+    token = _form_token(user_client)
+    with caplog.at_level("DEBUG"):
+        response = user_client.post(URL, data={"csrf_token": token, "password": password})
+
+    html = response.get_data(as_text=True)
+    assert response.status_code == status
+    assert message in html
+    assert "Mode simulé." in html
+    assert "Les mots de passe soumis ne sont ni enregistrés ni journalisés." in html
+    assert EvaluationPage(response).input("password")["value"] == ""
+    assert password not in html and escape(password) not in html
+    assert marker not in unescape(html)
+    assert "Location" not in response.headers
+    assert marker not in str(response.headers)
+    assert marker not in caplog.text
+    assert response.headers["Cache-Control"] == "no-store"
+
+    cookie = user_client.get_cookie(app.config["SESSION_COOKIE_NAME"])
+    cookie_data = app.session_interface.get_signing_serializer(app).loads(cookie.value)
+    with user_client.session_transaction() as state:
+        for stored in (state, cookie_data):
+            assert "_flashes" not in stored
+            assert "evaluation_result" not in stored
+            assert marker not in repr(stored)
+
+    if outcome == "invalid":
+        evaluation_call.assert_not_called()
+    else:
+        evaluation_call.assert_called_once_with(password)
+
+
+@pytest.mark.parametrize("token, reason", [
+    (None, "The CSRF token is missing."),
+    ("invalid-token", "The CSRF token is invalid."),
+])
+def test_post_rejects_missing_or_invalid_csrf(user_client, evaluation_call, caplog, token, reason):
+    _form_token(user_client)
+    data = {"password": "Synthetic-CSRF!7"}
+    if token is not None:
+        data["csrf_token"] = token
+
+    with caplog.at_level("INFO", logger="flask_wtf.csrf"):
+        response = user_client.post(URL, data=data)
+
+    assert response.status_code == 400
+    assert ("flask_wtf.csrf", INFO, reason) in caplog.record_tuples
+    assert "Requête invalide." in response.get_data(as_text=True)
+    evaluation_call.assert_not_called()
+
+
+def test_post_quota_is_enforced_per_ip_and_does_not_count_get(user_client, evaluation_call):
+    token = _form_token(user_client)
+    data = {"csrf_token": token, "password": "Synthetic-Rate-Limit!7"}
+
+    for _ in range(30):
+        response = user_client.post(URL, data=data)
+        assert response.status_code == 200
+
+    assert response.headers["X-RateLimit-Limit"] == "30"
+    assert response.headers["X-RateLimit-Remaining"] == "0"
+    blocked = user_client.post(URL, data=data)
+    assert blocked.status_code == 429
+    assert "Trop de tentatives." in blocked.get_data(as_text=True)
+    assert "Retry-After" in blocked.headers
+    assert user_client.get(URL).status_code == 200
+    assert evaluation_call.call_count == 30
+
+    other_ip = user_client.post(URL, data=data, environ_overrides={"REMOTE_ADDR": "192.0.2.10"})
+    assert other_ip.status_code == 200
+    assert evaluation_call.call_count == 31
+
+
+def test_oversized_post_returns_413_before_evaluation(app, user_client, evaluation_call):
+    assert app.config["MAX_CONTENT_LENGTH"] == 16 * 1024
+    response = user_client.post(URL, data={
+        "csrf_token": _form_token(user_client), "password": "x" * (16 * 1024),
+    })
+
+    assert response.status_code == 413
+    assert "Requête trop volumineuse." in response.get_data(as_text=True)
+    assert response.headers["Cache-Control"] == "no-store"
+    evaluation_call.assert_not_called()
+
+
+def test_evaluation_page_uses_local_assets_and_common_security_headers(user_client, evaluation_call):
+    response = user_client.get(URL)
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
+    policy = response.headers["Content-Security-Policy"]
+    assert "script-src 'self'" in policy and "form-action 'self'" in policy
+    assert "'unsafe-inline'" not in policy
+
+    page = EvaluationPage(response)
+    assert [attrs["src"] for tag, attrs in page.tags if tag == "script"] == ["/static/js/main.js"]
+    assert all(attrs["href"].startswith("/static/") for tag, attrs in page.tags if tag == "link")
+    assert not any(
+        tag == "style" or any(key.startswith("on") for key in attrs)
+        for tag, attrs in page.tags
+    )
+    evaluation_call.assert_not_called()

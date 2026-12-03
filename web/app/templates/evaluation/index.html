@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% from "components/forms.html" import render_field %}
+
+{% block title %}Évaluation de mot de passe — SécuLog{% endblock %}
+
+{% block content %}
+<section class="evaluation-container" aria-labelledby="evaluation-title">
+    <header class="page-header">
+        <h1 id="evaluation-title">Évaluation de mot de passe</h1>
+        <p>Soumettez un mot de passe pour obtenir une estimation de sa robustesse.</p>
+    </header>
+
+    {% if simulated %}
+        <div class="alert alert-warning" role="status">
+            <strong>Mode simulé.</strong> Les résultats sont fictifs et ne mesurent pas la robustesse du mot de passe.
+        </div>
+    {% endif %}
+
+    <div class="app-card">
+        {% if service_error %}
+            <div class="alert alert-danger" role="alert">{{ service_error }}</div>
+        {% elif evaluation_result is not none %}
+            <div class="alert alert-success" role="status">Évaluation terminée.</div>
+        {% elif not simulated %}
+            <div class="alert alert-secondary" role="status">Le service d’évaluation est actuellement indisponible.</div>
+        {% endif %}
+
+        <form method="post" action="{{ url_for('evaluation.index') }}" autocomplete="off">
+            {{ form.hidden_tag() }}
+            {{ render_field(form.password, autocomplete="off", reveal=true) }}
+            <p id="password-help" class="form-text mb-4">{{ max_password_length }} caractères au maximum.</p>
+
+            <div class="d-grid d-sm-flex">
+                {{ form.submit(class_="btn btn-primary") }}
+            </div>
+        </form>
+
+        <p class="text-muted mb-0 mt-4 pt-3 border-top">
+            Les mots de passe soumis ne sont ni enregistrés ni journalisés.
+        </p>
+    </div>
+</section>
+{% endblock %}

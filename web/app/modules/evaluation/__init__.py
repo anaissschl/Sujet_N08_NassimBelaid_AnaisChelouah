@@ -5,3 +5,5 @@ evaluation_bp = Blueprint(
     __name__,
     url_prefix="/evaluation"
 )
+
+from . import routes
