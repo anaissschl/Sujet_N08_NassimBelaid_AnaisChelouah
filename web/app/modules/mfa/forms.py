@@ -16,3 +16,7 @@ class ActivationForm(FlaskForm):
         render_kw={"inputmode": "numeric", "maxlength": "6", "pattern": "[0-9]{6}"},
     )
     submit = SubmitField("Activer le MFA")
+
+
+class VerificationForm(ActivationForm):
+    submit = SubmitField("Vérifier le code")

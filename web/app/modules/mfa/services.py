@@ -1,4 +1,4 @@
-"""Préparation et activation initiale du MFA."""
+"""Préparation, activation et vérification du MFA."""
 import base64
 import hmac
 from datetime import timezone
@@ -76,7 +76,17 @@ class ActivationRejected(Exception):
 
 
 def activate_enrollment(pending, code):
-    """Activer le MFA et consommer le premier facteur dans une transaction.
+    """Activer le MFA après vérification du premier code."""
+    return _complete_totp(pending, code, enrollment=True)
+
+
+def verify_totp(pending, code):
+    """Vérifier un code pour un compte déjà activé, sans changer son secret."""
+    return _complete_totp(pending, code, enrollment=False)
+
+
+def _complete_totp(pending, code, *, enrollment):
+    """Valider le MFA et consommer le premier facteur dans une transaction.
 
     Aucun code ni secret n'est stocké dans la session. Retourne le compte et
     le nouveau jeton seulement après commit. La période courante est la seule
@@ -85,7 +95,8 @@ def activate_enrollment(pending, code):
     if not isinstance(code, str) or not re.fullmatch(r"[0-9]{6}", code):
         raise ActivationRejected()
     user = pending.user
-    if not user.is_active or user.mfa_enabled or not user.mfa_secret_encrypted:
+    if (not user.is_active or user.mfa_enabled != (not enrollment)
+            or not user.mfa_secret_encrypted):
         raise ActivationRejected()
     user_id, pending_id, pending_hash = user.id, pending.id, pending.token_hash
     encrypted = user.mfa_secret_encrypted
@@ -121,25 +132,29 @@ def activate_enrollment(pending, code):
         if live is None:
             raise ActivationRejected()
 
-        activated = db.session.execute(update(User).where(
+        values = {"mfa_last_used_step": step}
+        if enrollment:
+            values["mfa_enabled"] = True
+        accepted = db.session.execute(update(User).where(
             User.id == user_id,
             User.is_active.is_(True),
-            User.mfa_enabled.is_(False),
+            User.mfa_enabled.is_(not enrollment),
             User.mfa_secret_encrypted == encrypted,
             or_(User.mfa_last_used_step.is_(None), User.mfa_last_used_step < step),
-        ).values(mfa_enabled=True, mfa_last_used_step=step)
+        ).values(**values)
          .execution_options(synchronize_session=False))
-        if activated.rowcount != 1:
+        if accepted.rowcount != 1:
             raise ActivationRejected()
 
         # Invalider aussi les autres sessions partielles ouvertes avant
         # l'activation : elles ne doivent pas pouvoir révéler le QR après coup.
-        db.session.execute(update(AuthSession).where(
-            AuthSession.user_id == user_id,
-            AuthSession.state == SessionState.PENDING.value,
-            AuthSession.revoked_at.is_(None),
-            AuthSession.created_at <= current,
-        ).values(revoked_at=current).execution_options(synchronize_session=False))
+        if enrollment:
+            db.session.execute(update(AuthSession).where(
+                AuthSession.user_id == user_id,
+                AuthSession.state == SessionState.PENDING.value,
+                AuthSession.revoked_at.is_(None),
+                AuthSession.created_at <= current,
+            ).values(revoked_at=current).execution_options(synchronize_session=False))
         token = stage_authenticated_session(user_id, current)
         db.session.commit()
     except Exception:

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "components/forms.html" import render_field %}
+{% block title %}Vérifier le MFA — SécuLog{% endblock %}
+{% block content %}
+<section class="auth-container" aria-labelledby="mfa-title">
+    <div class="app-card">
+        <div class="feature-icon mx-auto" aria-hidden="true">2FA</div>
+        <h1 id="mfa-title" class="h3 text-center mb-3">Vérifier le MFA</h1>
+        <p class="text-muted">Votre mot de passe est vérifié. Saisissez le code actuel de votre application d'authentification pour terminer la connexion.</p>
+        <form method="POST" action="{{ url_for('mfa.verify') }}">
+            {{ form.hidden_tag() }}
+            {{ render_field(form.code, autocomplete="one-time-code") }}
+            <p class="small text-muted">Le code change toutes les 30 secondes. Si vous venez de l'utiliser, attendez le suivant.</p>
+            {{ form.submit(class_='btn btn-primary w-100') }}
+        </form>
+        <p class="small text-muted mt-3">La session partielle expire cinq minutes après la connexion.</p>
+        <a class="btn btn-outline-primary w-100" href="{{ url_for('auth.login') }}">Retour à la connexion</a>
+    </div>
+</section>
+{% endblock %}

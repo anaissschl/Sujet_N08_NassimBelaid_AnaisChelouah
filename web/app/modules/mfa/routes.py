@@ -1,4 +1,4 @@
-"""Configuration et activation initiale du MFA; vérification suivante à venir."""
+"""Configuration, activation et vérification du MFA."""
 from cryptography.fernet import InvalidToken
 from flask import abort, flash, redirect, render_template, request, session, url_for
 from flask_login import current_user, login_user
@@ -10,10 +10,10 @@ from app.security.auth_sessions import (
     FULL_TOKEN_KEY, get_pending_session, clear_pending_cookie,
 )
 from . import mfa_bp
-from .forms import ActivationForm, SetupForm
+from .forms import ActivationForm, SetupForm, VerificationForm
 from .services import (
     ActivationRejected, EnrollmentUnavailable, activate_enrollment,
-    enrollment_details, prepare_enrollment,
+    enrollment_details, prepare_enrollment, verify_totp,
 )
 
 
@@ -22,6 +22,45 @@ def mfa_account_limit_key():
     if type(user_id) is int and 1 <= user_id <= 2**63 - 1:
         return f"account:{user_id}"
     return f"anonymous:{get_remote_address()}"
+
+
+def complete_login(account, token, message):
+    # Uniquement après le commit du service MFA. Renouveler le cookie.
+    session.clear()
+    session.permanent = True
+    session[FULL_TOKEN_KEY] = token
+    if account is None or not account.is_active or not account.mfa_enabled or not login_user(account, remember=False):
+        session.clear()
+        abort(401)
+    flash(message, "success")
+    return redirect(url_for("index"), code=303)
+
+
+def verification_page(pending):
+    form = VerificationForm()
+    status = 200
+    if request.method == "POST":
+        if not form.validate_on_submit():
+            status = 400
+        else:
+            try:
+                account, token = verify_totp(pending, form.code.data)
+            except ActivationRejected:
+                db.session.rollback()
+                # La même réponse couvre un code incorrect, expiré ou déjà utilisé.
+                flash("Code incorrect, expiré ou déjà utilisé. Réessayez avec un nouveau code.", "danger")
+                status = 401
+            except (InvalidToken, ValueError, UnicodeError, SQLAlchemyError):
+                db.session.rollback()
+                abort(500)
+            else:
+                return complete_login(account, token, "Vous êtes connecté.")
+        pending = get_pending_session()
+        if pending is None or not pending.user.mfa_enabled:
+            clear_pending_cookie()
+            return redirect(url_for("auth.login"), code=303)
+        form.code.data = None
+    return render_template("mfa/verify.html", form=form), status
 
 
 def pending_page(expected_enabled):
@@ -36,7 +75,7 @@ def pending_page(expected_enabled):
         endpoint = "mfa.verify" if pending.user.mfa_enabled else "mfa.setup"
         return redirect(url_for(endpoint), code=303)
     if expected_enabled:
-        return render_template("mfa/pending.html", enrolled=True)
+        return verification_page(pending)
 
     form = SetupForm()
     activation = ActivationForm()
@@ -56,15 +95,7 @@ def pending_page(expected_enabled):
                         flash("Code incorrect ou expiré. Réessayez avec un nouveau code.", "danger")
                         status = 401
                     else:
-                        # La transaction a réussi; ne pas conserver l'ancien cookie.
-                        session.clear()
-                        session.permanent = True
-                        session[FULL_TOKEN_KEY] = token
-                        if account is None or not account.is_active or not account.mfa_enabled or not login_user(account, remember=False):
-                            session.clear()
-                            abort(401)
-                        flash("Votre MFA est activé. Vous êtes connecté.", "success")
-                        return redirect(url_for("index"), code=303)
+                        return complete_login(account, token, "Votre MFA est activé. Vous êtes connecté.")
                 # Ne jamais renvoyer le code saisi. Revérifier la session après rollback.
                 pending = get_pending_session()
                 if pending is None or pending.user.mfa_enabled:
@@ -102,6 +133,8 @@ def setup():
     return pending_page(False)
 
 
-@mfa_bp.get("/verify")
+@mfa_bp.route("/verify", methods=["GET", "POST"])
+@limiter.limit("5 per minute", methods=["POST"])
+@limiter.limit("10 per 15 minutes", methods=["POST"], key_func=mfa_account_limit_key)
 def verify():
     return pending_page(True)
