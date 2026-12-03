@@ -1,18 +1,19 @@
-{% macro render_recommendations(recommendations, simulated) %}
-<section class="app-card mt-4" aria-labelledby="evaluation-recommendations-title">
-    <h2 id="evaluation-recommendations-title" class="h4 mb-3">Recommandations</h2>
-    {% if simulated %}
-        <p class="text-muted">En mode simulé, les conseils sont génériques et fictifs.</p>
-    {% endif %}
+{% macro render_recommendations(recommendations) %}
+<section class="evaluation-recommendations" aria-labelledby="evaluation-recommendations-title">
+    <h3 id="evaluation-recommendations-title">Recommandations</h3>
     {% if recommendations %}
-        <p>Voici des conseils pour améliorer vos mots de passe.</p>
-        <ul id="evaluation-recommendation-list" class="mb-0 ps-4">
+        <ul id="evaluation-recommendation-list" role="list">
             {% for recommendation in recommendations %}
-                <li{% if not loop.last %} class="mb-2"{% endif %}>{{ recommendation }}</li>
+                <li>
+                    <svg class="evaluation-icon" aria-hidden="true" focusable="false">
+                        <use href="{{ url_for('static', filename='images/evaluation-icons.svg') }}#check"></use>
+                    </svg>
+                    <span class="evaluation-recommendation-text">{{ recommendation }}</span>
+                </li>
             {% endfor %}
         </ul>
     {% else %}
-        <p class="mb-0">Aucune recommandation supplémentaire n’est disponible pour cette évaluation.</p>
+        <p>Aucune recommandation supplémentaire n’est disponible pour cette évaluation.</p>
     {% endif %}
 </section>
 {% endmacro %}

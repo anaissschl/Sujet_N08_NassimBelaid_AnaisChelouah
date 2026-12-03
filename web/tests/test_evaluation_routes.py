@@ -16,6 +16,7 @@ from app.modules.evaluation.services import EvaluationUnavailableError, evaluate
 
 URL = "/evaluation/"
 RECOMMENDATIONS_TITLE = 'id="evaluation-recommendations-title"'
+PREVIEW_NOTE = "Aperçu de test — aucune analyse réelle du mot de passe."
 
 
 class EvaluationPage(HTMLParser):
@@ -53,7 +54,7 @@ def _form_token(client):
 
 def _recommendation_items(html):
     content = html.partition('<ul id="evaluation-recommendation-list"')[2].partition("</ul>")[0]
-    return [unescape(item) for item in findall(r"<li\b[^>]*>(.*?)</li>", content)]
+    return [unescape(item) for item in findall(r'<span class="evaluation-recommendation-text">(.*?)</span>', content)]
 
 
 @pytest.mark.parametrize("data, error", [
@@ -116,7 +117,7 @@ def test_authorized_roles_can_load_form_and_submit(request, client_fixture, eval
     evaluation_call.assert_not_called()
     assert 'id="evaluation-result-title"' not in response.get_data(as_text=True)
     page = EvaluationPage(response)
-    assert ("form", {"method": "post", "action": URL, "autocomplete": "off"}) in page.tags
+    assert ("form", {"method": "post", "action": URL, "autocomplete": "off", "data-evaluation-form": None}) in page.tags
     field = page.input("password")
     assert field["type"] == "password"
     assert field["value"] == ""
@@ -128,7 +129,8 @@ def test_authorized_roles_can_load_form_and_submit(request, client_fixture, eval
     assert toggle["aria-controls"] == field["id"]
     assert toggle["aria-pressed"] == "false"
     assert toggle["type"] == "button"
-    assert page.input("submit")["value"] == "Évaluer la robustesse"
+    assert any(tag == "button" and attrs.get("type") == "submit" and "data-evaluation-submit" in attrs
+               for tag, attrs in page.tags)
     csrf_field = page.input("csrf_token")
     assert csrf_field["type"] == "hidden"
     assert csrf_field["value"]
@@ -199,7 +201,7 @@ def test_unavailable_configuration_displays_no_fallback(
     for page in (get_response, response):
         html = page.get_data(as_text=True)
         assert "Le service d’évaluation est actuellement indisponible." in html
-        assert "Mode simulé." not in html
+        assert PREVIEW_NOTE not in html
         assert 'id="evaluation-result-title"' not in html
         assert RECOMMENDATIONS_TITLE not in html
     evaluation_call.assert_called_once_with(password)
@@ -231,8 +233,9 @@ def test_submitted_password_is_never_exposed(
     assert response.status_code == status
     assert message in html
     assert ('id="evaluation-result-title"' in html) == (outcome == "success")
+    assert ("data-evaluation-result" in html) == (outcome == "success")
     assert (RECOMMENDATIONS_TITLE in html) == (outcome == "success")
-    assert "Mode simulé." in html
+    assert html.count(PREVIEW_NOTE) == 1
     assert "Les mots de passe soumis ne sont ni enregistrés ni journalisés." in html
     assert EvaluationPage(response).input("password")["value"] == ""
     assert password not in html and escape(password) not in html
@@ -318,7 +321,9 @@ def test_evaluation_page_uses_local_assets_and_common_security_headers(user_clie
     assert "'unsafe-inline'" not in policy
 
     page = EvaluationPage(response)
-    assert [attrs["src"] for tag, attrs in page.tags if tag == "script"] == ["/static/js/main.js"]
+    assert [attrs["src"] for tag, attrs in page.tags if tag == "script"] == [
+        "/static/js/main.js", "/static/js/evaluation.js",
+    ]
     assert all(attrs["href"].startswith("/static/") for tag, attrs in page.tags if tag == "link")
     assert any(
         attrs.get("href") == "/static/css/evaluation.css" for tag, attrs in page.tags if tag == "link"
@@ -345,12 +350,11 @@ def test_simulated_strength_result(app, user_client, evaluation_call, scenario, 
     evaluation_call.assert_called_once_with("x")
     html = response.get_data(as_text=True)
     assert f'<strong class="strength-label strength-{scenario}">{label}</strong>' in html
-    assert "Simulé</span>" in html
-    assert "Ce résultat est fictif." in html
+    assert html.count(PREVIEW_NOTE) == 1
     assert "Une estimation de robustesse ne garantit pas la sécurité du mot de passe." in html
-    assert "En mode simulé, les conseils sont génériques et fictifs." in html
     assert _recommendation_items(html) == expected_recommendations
     assert html.index('id="evaluation-result-title"') < html.index(RECOMMENDATIONS_TITLE)
+    assert html.index(RECOMMENDATIONS_TITLE) < html.index(PREVIEW_NOTE)
 
     page = EvaluationPage(response)
     assert any(
@@ -358,8 +362,10 @@ def test_simulated_strength_result(app, user_client, evaluation_call, scenario, 
         for tag, attrs in page.tags
     )
     assert any(attrs.get("aria-labelledby") == "evaluation-result-title" for tag, attrs in page.tags if tag == "section")
-    assert any(attrs.get("id") == "evaluation-result-title" for tag, attrs in page.tags if tag == "h2")
-    assert ("div", {"class": "strength-meter mb-3", "aria-hidden": "true"}) in page.tags
+    assert ("h2", {"id": "evaluation-result-title", "tabindex": "-1"}) in page.tags
+    assert ("div", {"class": "strength-meter", "aria-hidden": "true"}) in page.tags
+    assert ("ul", {"id": "evaluation-recommendation-list", "role": "list"}) in page.tags
+    assert html.count("evaluation-icons.svg#check") == len(expected_recommendations)
     expected_segments = [f"strength-segment strength-segment-active strength-{scenario}"] * segments
     expected_segments += ["strength-segment"] * (3 - segments)
     assert [
@@ -426,7 +432,7 @@ def test_malformed_service_result_is_rejected(app, user_client, evaluation_call,
     evaluation_call.assert_called_once_with(password)
 
 
-def test_simulation_badge_is_conditional(user_client, evaluation_call, monkeypatch):
+def test_preview_note_is_conditional(user_client, evaluation_call, monkeypatch):
     monkeypatch.setattr(routes, "is_evaluation_simulated", lambda: False)
     evaluation_call.return_value = {"strength": "medium", "recommendations": []}
     response = user_client.post(URL, data={"csrf_token": _form_token(user_client), "password": "x"})
@@ -434,11 +440,9 @@ def test_simulation_badge_is_conditional(user_client, evaluation_call, monkeypat
     assert response.status_code == 200
     html = response.get_data(as_text=True)
     assert "Résultat de l’évaluation" in html
-    assert "Simulé</span>" not in html
-    assert "Ce résultat est fictif." not in html
+    assert PREVIEW_NOTE not in html
     assert "actuellement indisponible" not in html
     assert "Aucune recommandation supplémentaire n’est disponible pour cette évaluation." in html
-    assert "En mode simulé, les conseils sont génériques et fictifs." not in html
 
 
 @pytest.mark.parametrize("count", [0, 1], ids=["empty", "single"])
@@ -491,12 +495,29 @@ def test_unapproved_recommendations_are_not_exposed(app, user_client, evaluation
 
 def test_recommendation_macro_uses_jinja_autoescaping(app):
     advice = "<strong>Synthetic-Escaping-Example</strong> & texte"
-    with app.app_context():
+    with app.test_request_context():
         html = render_template_string(
             '{% from "evaluation/_recommendations.html" import render_recommendations %}'
-            '{{ render_recommendations(advice, true) }}',
+            '{{ render_recommendations(advice) }}',
             advice=[advice],
         )
 
     assert escape(advice) in html
     assert advice not in html
+
+
+def test_initial_evaluation_renders_accessible_controls_and_local_assets(user_client, evaluation_call):
+    response = user_client.get(URL)
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    page = EvaluationPage(response)
+    assert ("p", {"id": "password-help", "class": "visually-hidden"}) in page.tags
+    assert ("span", {"data-evaluation-loading": None, "hidden": None}) in page.tags
+    assert "Évaluer la robustesse" in html and "Évaluation en cours…" in html
+    assert "evaluation-icons.svg#lock" in html
+    assert html.index("Les mots de passe soumis") < html.index("Évaluer la robustesse")
+    assert html.count(PREVIEW_NOTE) == 1
+    assert "data-evaluation-result" not in html
+    assert b"/static/js/evaluation.js" not in user_client.get("/").data
+    assert user_client.get("/static/js/evaluation.js").status_code == 200
+    assert user_client.get("/static/images/evaluation-icons.svg").status_code == 200

@@ -1,23 +1,25 @@
-{% macro render_result(strength_display, simulated) %}
+{% macro render_result(strength_display) %}
 {% set label, tone, active_segments = strength_display %}
-<section class="app-card mt-4" aria-labelledby="evaluation-result-title">
-    <header class="d-flex flex-wrap align-items-center gap-2 mb-3">
-        <h2 id="evaluation-result-title" class="h4 mb-0">Résultat de l’évaluation</h2>
-        {% if simulated %}
-            <span class="badge rounded-pill text-bg-light border">Simulé</span>
-        {% endif %}
-    </header>
+<h2 id="evaluation-result-title" tabindex="-1">Résultat de l’évaluation</h2>
 
-    <p class="mb-3">Niveau de robustesse <strong class="strength-label {{ tone }}">{{ label }}</strong></p>
-    <div class="strength-meter mb-3" aria-hidden="true">
+<div class="evaluation-strength {{ tone }}">
+    <div class="evaluation-strength-label">
+        <span class="evaluation-shield">
+            <svg class="evaluation-icon" aria-hidden="true" focusable="false">
+                <use href="{{ url_for('static', filename='images/evaluation-icons.svg') }}#shield"></use>
+            </svg>
+        </span>
+        <div>
+            <p>Niveau de robustesse</p>
+            <strong class="strength-label {{ tone }}">{{ label }}</strong>
+        </div>
+    </div>
+    <div class="strength-meter" aria-hidden="true">
         {% for position in range(1, 4) %}
             <span class="strength-segment{% if position <= active_segments %} strength-segment-active {{ tone }}{% endif %}"></span>
         {% endfor %}
     </div>
 
-    {% if simulated %}
-        <p class="mb-1">Ce résultat est fictif.</p>
-    {% endif %}
-    <p class="text-muted mb-0">Une estimation de robustesse ne garantit pas la sécurité du mot de passe.</p>
-</section>
+</div>
+<p class="evaluation-result-note">Une estimation de robustesse ne garantit pas la sécurité du mot de passe.</p>
 {% endmacro %}
