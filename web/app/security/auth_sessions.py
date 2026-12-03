@@ -100,3 +100,51 @@ def revoke_user_sessions(user_id):
         AuthSession.created_at <= now,
     ).values(revoked_at=now))
     return result.rowcount
+
+
+FULL_TOKEN_KEY = "auth_session_token"
+FULL_TTL = timedelta(minutes=30)
+
+
+def live_pending_conditions(pending_id, user_id, token_hash, now):
+    """Conditions communes pour une consommation atomique du premier facteur."""
+    return (
+        AuthSession.id == pending_id,
+        AuthSession.user_id == user_id,
+        AuthSession.token_hash == token_hash,
+        AuthSession.state == SessionState.PENDING.value,
+        AuthSession.revoked_at.is_(None),
+        AuthSession.created_at <= now,
+        AuthSession.created_at > now - PENDING_TTL,
+        AuthSession.expires_at > now,
+    )
+
+
+def stage_authenticated_session(user_id, now):
+    """Préparer une session complète; commit à la charge du service MFA."""
+    token = generate_session_token()
+    db.session.add(AuthSession(
+        user_id=user_id, token_hash=hash_session_token(token),
+        state=SessionState.AUTHENTICATED.value, created_at=now,
+        expires_at=now + FULL_TTL,
+    ))
+    return token
+
+
+def get_authenticated_session(user_id):
+    """Exiger un jeton serveur vivant en plus de l'identité Flask-Login."""
+    token_hash = hash_session_token(session.get(FULL_TOKEN_KEY))
+    if token_hash is None or any(key in session for key in PENDING_KEYS):
+        return None
+    now = utc_now()
+    return db.session.scalar(select(AuthSession).join(User, User.id == AuthSession.user_id).where(
+        AuthSession.user_id == user_id,
+        AuthSession.token_hash == token_hash,
+        AuthSession.state == SessionState.AUTHENTICATED.value,
+        AuthSession.revoked_at.is_(None),
+        AuthSession.created_at <= now,
+        AuthSession.created_at > now - FULL_TTL,
+        AuthSession.expires_at > now,
+        User.is_active.is_(True),
+        User.mfa_enabled.is_(True),
+    ))

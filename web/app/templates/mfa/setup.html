@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "components/forms.html" import render_field %}
 {% block title %}Configurer le MFA — SécuLog{% endblock %}
 {% block content %}
 <section class="auth-container" aria-labelledby="mfa-title">
@@ -22,12 +23,19 @@
                 <code class="text-break">{{ secret }}</code>
             </details>
             <div class="alert alert-warning" role="status">
-                Ne partagez ni le QR code ni la clé. Le MFA n'est pas encore activé.
-                La confirmation du code sera disponible dans la prochaine étape.
+                Ne partagez ni le QR code ni la clé. Saisissez le code actuel de votre application pour activer le MFA.
             </div>
+            <form method="POST" action="{{ url_for('mfa.setup') }}">
+                {{ activation.hidden_tag() }}
+                <input type="hidden" name="action" value="activate">
+                {{ render_field(activation.code, autocomplete="one-time-code") }}
+                <p class="small text-muted">Le code change toutes les 30 secondes.</p>
+                {{ activation.submit(class_='btn btn-primary w-100') }}
+            </form>
         {% else %}
             <form method="POST" action="{{ url_for('mfa.setup') }}">
                 {{ form.hidden_tag() }}
+                <input type="hidden" name="action" value="generate">
                 {{ form.submit(class_='btn btn-primary w-100') }}
             </form>
         {% endif %}

@@ -9,6 +9,21 @@ from app.extensions import db
 from app.models import User, Role
 from app.security.passwords import hash_password
 from app.security.encryption import encrypt_secret
+from app.security.auth_sessions import FULL_TOKEN_KEY, stage_authenticated_session, utc_now
+
+
+class ServerSessionTestClient(FlaskLoginClient):
+    """Identités simulées exclusivement dans pytest, avec une session serveur."""
+
+    def __init__(self, *args, **kwargs):
+        user = kwargs.get("user")
+        super().__init__(*args, **kwargs)
+        if user is not None:
+            with self.application.app_context():
+                token = stage_authenticated_session(user.id, utc_now())
+                db.session.commit()
+            with self.session_transaction() as cookie:
+                cookie[FULL_TOKEN_KEY] = token
 
 
 @pytest.fixture
@@ -24,7 +39,7 @@ def app():
         "RATELIMIT_STORAGE_URI": "memory://"
     })
 
-    application.test_client_class = FlaskLoginClient
+    application.test_client_class = ServerSessionTestClient
 
     @application.get("/__test__/identity")
     def test_identity():

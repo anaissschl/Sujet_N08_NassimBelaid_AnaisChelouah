@@ -1,14 +1,27 @@
-"""Configuration MFA; activation et vérification restent à implémenter."""
+"""Configuration et activation initiale du MFA; vérification suivante à venir."""
 from cryptography.fernet import InvalidToken
-from flask import abort, flash, redirect, render_template, request, url_for
-from flask_login import current_user
+from flask import abort, flash, redirect, render_template, request, session, url_for
+from flask_login import current_user, login_user
+from flask_limiter.util import get_remote_address
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.extensions import db, limiter
-from app.security.auth_sessions import get_pending_session, clear_pending_cookie
+from app.security.auth_sessions import (
+    FULL_TOKEN_KEY, get_pending_session, clear_pending_cookie,
+)
 from . import mfa_bp
-from .forms import SetupForm
-from .services import EnrollmentUnavailable, enrollment_details, prepare_enrollment
+from .forms import ActivationForm, SetupForm
+from .services import (
+    ActivationRejected, EnrollmentUnavailable, activate_enrollment,
+    enrollment_details, prepare_enrollment,
+)
+
+
+def mfa_account_limit_key():
+    user_id = session.get("pending_user_id")
+    if type(user_id) is int and 1 <= user_id <= 2**63 - 1:
+        return f"account:{user_id}"
+    return f"anonymous:{get_remote_address()}"
 
 
 def pending_page(expected_enabled):
@@ -26,9 +39,42 @@ def pending_page(expected_enabled):
         return render_template("mfa/pending.html", enrolled=True)
 
     form = SetupForm()
+    activation = ActivationForm()
     try:
         if request.method == "POST":
-            if not form.validate_on_submit():
+            action = request.form.get("action", "generate")
+            if action == "activate":
+                if not pending.user.mfa_secret_encrypted:
+                    abort(400)
+                if not activation.validate_on_submit():
+                    status = 400
+                else:
+                    try:
+                        account, token = activate_enrollment(pending, activation.code.data)
+                    except ActivationRejected:
+                        db.session.rollback()
+                        flash("Code incorrect ou expiré. Réessayez avec un nouveau code.", "danger")
+                        status = 401
+                    else:
+                        # La transaction a réussi; ne pas conserver l'ancien cookie.
+                        session.clear()
+                        session.permanent = True
+                        session[FULL_TOKEN_KEY] = token
+                        if account is None or not account.is_active or not account.mfa_enabled or not login_user(account, remember=False):
+                            session.clear()
+                            abort(401)
+                        flash("Votre MFA est activé. Vous êtes connecté.", "success")
+                        return redirect(url_for("index"), code=303)
+                # Ne jamais renvoyer le code saisi. Revérifier la session après rollback.
+                pending = get_pending_session()
+                if pending is None or pending.user.mfa_enabled:
+                    clear_pending_cookie()
+                    return redirect(url_for("auth.login"), code=303)
+                activation.code.data = None
+                secret, qr = enrollment_details(pending.user)
+                return render_template("mfa/setup.html", form=form, activation=activation,
+                                       secret=secret, qr=qr), status
+            if action != "generate" or not form.validate_on_submit():
                 abort(400)
             if pending.user.mfa_secret_encrypted is None:
                 prepare_enrollment(pending)
@@ -37,7 +83,7 @@ def pending_page(expected_enabled):
         secret, qr = None, None
         if pending.user.mfa_secret_encrypted is not None:
             secret, qr = enrollment_details(pending.user)
-        return render_template("mfa/setup.html", form=form, secret=secret, qr=qr)
+        return render_template("mfa/setup.html", form=form, activation=activation, secret=secret, qr=qr)
     except EnrollmentUnavailable:
         db.session.rollback()
         if request.method == "GET":
@@ -51,6 +97,7 @@ def pending_page(expected_enabled):
 
 @mfa_bp.route("/setup", methods=["GET", "POST"])
 @limiter.limit("5 per minute", methods=["POST"])
+@limiter.limit("10 per 15 minutes", methods=["POST"], key_func=mfa_account_limit_key)
 def setup():
     return pending_page(False)
 

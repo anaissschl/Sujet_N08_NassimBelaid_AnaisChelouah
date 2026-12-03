@@ -1,15 +1,19 @@
-"""Préparation du MFA : aucune validation de code ni activation ici."""
+"""Préparation et activation initiale du MFA."""
 import base64
+import hmac
+from datetime import timezone
 from io import BytesIO
 import re
 
 import pyotp
 import qrcode
-from sqlalchemy import select, update
+from sqlalchemy import or_, select, update
 
 from app.extensions import db
 from app.models import AuthSession, SessionState, User
-from app.security.auth_sessions import PENDING_TTL, utc_now
+from app.security.auth_sessions import (
+    PENDING_TTL, utc_now, live_pending_conditions, stage_authenticated_session,
+)
 from app.security.encryption import decrypt_secret, encrypt_secret
 
 
@@ -66,3 +70,79 @@ def enrollment_details(user):
     image.save(buffer, format="PNG")
     encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
     return secret, "data:image/png;base64," + encoded
+
+class ActivationRejected(Exception):
+    """Code invalide ou conditions de sécurité non satisfaites."""
+
+
+def activate_enrollment(pending, code):
+    """Activer le MFA et consommer le premier facteur dans une transaction.
+
+    Aucun code ni secret n'est stocké dans la session. Retourne le compte et
+    le nouveau jeton seulement après commit. La période courante est la seule
+    acceptée; le pas TOTP est enregistré, pas le code lui-même.
+    """
+    if not isinstance(code, str) or not re.fullmatch(r"[0-9]{6}", code):
+        raise ActivationRejected()
+    user = pending.user
+    if not user.is_active or user.mfa_enabled or not user.mfa_secret_encrypted:
+        raise ActivationRejected()
+    user_id, pending_id, pending_hash = user.id, pending.id, pending.token_hash
+    encrypted = user.mfa_secret_encrypted
+    secret = decrypt_secret(encrypted)
+    if not re.fullmatch(r"[A-Z2-7]{32}", secret):
+        raise ValueError("Invalid enrollment secret format")
+    totp = pyotp.TOTP(secret, digits=6, interval=30)
+    now = utc_now()
+    step = int(now.replace(tzinfo=timezone.utc).timestamp()) // 30
+    if not hmac.compare_digest(totp.at(step * 30), code):
+        raise ActivationRejected()
+
+    # Terminer la lecture avant les écritures SQLite. Toutes les valeurs lues
+    # sont ensuite vérifiées à nouveau dans les prédicats SQL conditionnels.
+    db.session.rollback()
+    try:
+        consumed = db.session.execute(update(AuthSession).where(
+            *live_pending_conditions(pending_id, user_id, pending_hash, now),
+        ).values(revoked_at=now).execution_options(synchronize_session=False))
+        if consumed.rowcount != 1:
+            raise ActivationRejected()
+
+        # Recontrôler le temps après acquisition du verrou d'écriture SQLite.
+        current = utc_now()
+        if int(current.replace(tzinfo=timezone.utc).timestamp()) // 30 != step:
+            raise ActivationRejected()
+        live = db.session.scalar(select(AuthSession.id).where(
+            AuthSession.id == pending_id,
+            AuthSession.created_at <= current,
+            AuthSession.created_at > current - PENDING_TTL,
+            AuthSession.expires_at > current,
+        ))
+        if live is None:
+            raise ActivationRejected()
+
+        activated = db.session.execute(update(User).where(
+            User.id == user_id,
+            User.is_active.is_(True),
+            User.mfa_enabled.is_(False),
+            User.mfa_secret_encrypted == encrypted,
+            or_(User.mfa_last_used_step.is_(None), User.mfa_last_used_step < step),
+        ).values(mfa_enabled=True, mfa_last_used_step=step)
+         .execution_options(synchronize_session=False))
+        if activated.rowcount != 1:
+            raise ActivationRejected()
+
+        # Invalider aussi les autres sessions partielles ouvertes avant
+        # l'activation : elles ne doivent pas pouvoir révéler le QR après coup.
+        db.session.execute(update(AuthSession).where(
+            AuthSession.user_id == user_id,
+            AuthSession.state == SessionState.PENDING.value,
+            AuthSession.revoked_at.is_(None),
+            AuthSession.created_at <= current,
+        ).values(revoked_at=current).execution_options(synchronize_session=False))
+        token = stage_authenticated_session(user_id, current)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        raise
+    return db.session.get(User, user_id), token
