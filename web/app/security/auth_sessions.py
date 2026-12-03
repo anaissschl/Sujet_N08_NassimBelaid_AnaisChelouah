@@ -4,8 +4,8 @@ import re
 import secrets
 from datetime import datetime, timedelta, timezone
 
-from flask import session
-from sqlalchemy import select, update
+from flask import has_request_context, session
+from sqlalchemy import case, select, update
 
 from app.extensions import db
 from app.models import AuthSession, SessionState, User
@@ -40,13 +40,8 @@ def start_pending_auth(user):
     old_hash = hash_session_token(session.get(TOKEN_KEY))
     old_user_id = session.get("pending_user_id")
     if old_hash is not None and type(old_user_id) is int:
-        db.session.execute(update(AuthSession).where(
-            AuthSession.token_hash == old_hash,
-            AuthSession.user_id == old_user_id,
-            AuthSession.state == SessionState.PENDING.value,
-            AuthSession.revoked_at.is_(None),
-            AuthSession.created_at <= now,
-        ).values(revoked_at=now))
+        _revoke_token(session.get(TOKEN_KEY), SessionState.PENDING, now,
+                      user_id=old_user_id)
 
     token = generate_session_token()
     user_id = user.id
@@ -65,6 +60,8 @@ def start_pending_auth(user):
 
 def get_pending_session():
     """Valider le cookie et la session serveur. Aucun utilisateur authentifié créé."""
+    if not has_request_context():
+        return None
     token_hash = hash_session_token(session.get(TOKEN_KEY))
     user_id = session.get("pending_user_id")
     auth_at = session.get("pending_auth_at")
@@ -88,6 +85,41 @@ def get_pending_session():
     return row
 
 
+def _revocation_timestamp(now):
+    # Même après un recul de l'horloge, ne laisser aucun jeton ressusciter
+    # et respecter la contrainte revoked_at >= created_at.
+    return case((AuthSession.created_at > now, AuthSession.created_at), else_=now)
+
+
+def _revoke_token(token, state, now, *, user_id=None):
+    token_hash = hash_session_token(token)
+    if token_hash is None:
+        return 0
+    conditions = [AuthSession.token_hash == token_hash,
+                  AuthSession.state == state.value,
+                  AuthSession.revoked_at.is_(None)]
+    if user_id is not None:
+        conditions.append(AuthSession.user_id == user_id)
+    result = db.session.execute(update(AuthSession).where(*conditions)
+        .values(revoked_at=_revocation_timestamp(now))
+        .execution_options(synchronize_session=False))
+    return result.rowcount
+
+
+def revoke_current_sessions():
+    """Révoquer les jetons présentés par ce navigateur, sans commit.
+
+    Le futur logout doit valider le POST et le CSRF, appeler ce service,
+    effectuer le commit, puis effacer le cookie et l'identité Flask-Login.
+    Ne pas confondre avec la révocation de tous les appareils du compte.
+    """
+    if not has_request_context():
+        return 0
+    now = utc_now()
+    return (_revoke_token(session.get(TOKEN_KEY), SessionState.PENDING, now)
+            + _revoke_token(session.get(FULL_TOKEN_KEY), SessionState.AUTHENTICATED, now))
+
+
 def revoke_user_sessions(user_id):
     """Révoquer les sessions du compte; commit à faire par l'appelant.
 
@@ -97,8 +129,8 @@ def revoke_user_sessions(user_id):
     result = db.session.execute(update(AuthSession).where(
         AuthSession.user_id == user_id,
         AuthSession.revoked_at.is_(None),
-        AuthSession.created_at <= now,
-    ).values(revoked_at=now))
+    ).values(revoked_at=_revocation_timestamp(now))
+      .execution_options(synchronize_session=False))
     return result.rowcount
 
 
@@ -133,6 +165,8 @@ def stage_authenticated_session(user_id, now):
 
 def get_authenticated_session(user_id):
     """Exiger un jeton serveur vivant en plus de l'identité Flask-Login."""
+    if not has_request_context() or type(user_id) is not int or not 1 <= user_id <= 2**63 - 1:
+        return None
     token_hash = hash_session_token(session.get(FULL_TOKEN_KEY))
     if token_hash is None or any(key in session for key in PENDING_KEYS):
         return None

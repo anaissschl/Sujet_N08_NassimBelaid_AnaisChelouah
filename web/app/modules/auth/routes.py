@@ -16,7 +16,7 @@ from .forms import RegistrationForm, LoginForm
 from sqlalchemy.exc import SQLAlchemyError
 from app.extensions import db
 from app.security.auth_sessions import (
-    start_pending_auth, get_pending_session, clear_pending_cookie,
+    FULL_TOKEN_KEY, start_pending_auth, get_pending_session, clear_pending_cookie,
 )
 from .login_service import authenticate_password, login_limit_key
 from .services import (
@@ -120,3 +120,22 @@ def login():
     endpoint = "mfa.verify" if mfa_enabled else "mfa.setup"
     # Ne pas utiliser le paramètre next : destinations internes imposées.
     return redirect(url_for(endpoint), code=303)
+
+
+@auth_bp.before_app_request
+def discard_invalid_full_cookie():
+    """Ne pas conserver l'identité d'une session serveur invalide.
+
+    Les sessions partielles sont encore contrôlées par les routes MFA et login.
+    Préserver le CSRF et les messages flash; aucun accès n'est accordé ici.
+    """
+    if FULL_TOKEN_KEY not in session and "_user_id" not in session:
+        return
+    if current_user.is_authenticated:
+        return
+    for key in (FULL_TOKEN_KEY, "_user_id", "_fresh", "_id", "_remember_seconds"):
+        session.pop(key, None)
+    clear_pending_cookie()
+    session.permanent = False
+    # Ne jamais restaurer une identité via un ancien cookie remember-me.
+    session["_remember"] = "clear"
