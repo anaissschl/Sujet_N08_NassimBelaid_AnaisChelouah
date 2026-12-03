@@ -6,6 +6,12 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}">
 {% endblock %}
 
+{% block scripts %}
+{% if actions_available %}
+<script src="{{ url_for('static', filename='js/admin.js') }}" defer></script>
+{% endif %}
+{% endblock %}
+
 {% block content %}
 {% set icons = url_for('static', filename='images/admin-icons.svg') %}
 <section class="admin-container" aria-labelledby="admin-title">
@@ -44,6 +50,10 @@
             <h2 id="admin-accounts-title">Gestion des comptes</h2>
             <p>Consultez les informations et le statut des utilisateurs.</p>
         </header>
+
+        {% if listing.accounts and not actions_available %}
+            <p class="alert alert-info">La modification du statut est momentanément indisponible.</p>
+        {% endif %}
 
         <form class="admin-filters" method="get" action="{{ url_for('admin.index') }}">
             <div>
@@ -96,7 +106,17 @@
                                 {{ 'Actif' if account.is_active else 'Désactivé' }}
                             </span></td>
                             <td><time datetime="{{ account.created_at.isoformat() }}Z">{{ account.created_at.strftime('%d/%m/%Y') }}</time></td>
-                            <td><span aria-hidden="true">—</span><span class="visually-hidden">Action indisponible</span></td>
+                            <td>
+                                {% if actions_available %}
+                                    <a id="account-action-{{ account.id }}" class="btn btn-sm {{ 'btn-outline-danger' if account.is_active else 'btn-outline-primary' }}"
+                                       href="{{ url_for('admin.confirm_status', user_id=account.id, is_active=0 if account.is_active else 1, q=query, status=status, page=listing.page) }}">
+                                        {{ 'Désactiver' if account.is_active else 'Activer' }}
+                                        <span class="visually-hidden">{{ account.username }}</span>
+                                    </a>
+                                {% else %}
+                                    <span class="admin-action-unavailable">Indisponible</span>
+                                {% endif %}
+                            </td>
                         </tr>
                     {% else %}
                         <tr><td colspan="6" class="admin-table-pending">

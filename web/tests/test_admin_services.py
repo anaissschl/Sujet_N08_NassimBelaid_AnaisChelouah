@@ -40,6 +40,7 @@ def test_admin_only_database_returns_zero_counts(app, admin):
 def test_listing_projects_allowed_fields_and_orders_ties_by_id(app, sample_accounts):
     with app.app_context():
         result = listing()
+        alice_id = db.session.scalar(db.select(User.id).where(User.username == "Alice"))
 
     assert (result.total, result.active, result.inactive) == (4, 3, 1)
     assert [account.username for account in result.accounts] == ["Alex", "Alice", "Benoît", "Nom%_/'Littéral"]
@@ -47,6 +48,7 @@ def test_listing_projects_allowed_fields_and_orders_ties_by_id(app, sample_accou
     assert not result.accounts[0].is_active and not result.accounts[0].mfa_enabled
     assert result.accounts[1].mfa_enabled and result.accounts[2].is_active and not result.accounts[2].mfa_enabled
     assert asdict(result.accounts[1]) == {
+        "id": alice_id,
         "username": "Alice", "email": "web@example.invalid", "role": "USER",
         "is_active": True, "mfa_enabled": True, "created_at": datetime(2026, 2, 1),
     }

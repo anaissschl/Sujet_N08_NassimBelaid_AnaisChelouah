@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+
+{% set heading = 'Réactiver ce compte ?' if activating else 'Désactiver ce compte ?' %}
+{% block title %}{{ heading }} — SécuLog{% endblock %}
+
+{% block styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}">
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/admin.js') }}" defer></script>
+{% endblock %}
+
+{% block content %}
+<dialog open class="app-card admin-confirmation" aria-labelledby="status-heading" aria-describedby="status-account status-description">
+    <h1 id="status-heading" class="h3">{{ heading }}</h1>
+    <p id="status-account" class="admin-confirmation-account"><strong>{{ username }}</strong></p>
+    <p id="status-description">
+        {% if activating %}
+            Cet utilisateur pourra de nouveau se connecter. Une nouvelle authentification sera nécessaire.
+        {% else %}
+            Cet utilisateur ne pourra plus accéder à SécuLog. Toutes ses sessions en cours seront révoquées.
+        {% endif %}
+    </p>
+    <form method="post" action="{{ url_for('admin.set_active', user_id=user_id, **criteria) }}">
+        {{ form.hidden_tag() }}
+        <div class="admin-confirmation-actions">
+            <a class="btn btn-outline-secondary" href="{{ url_for('admin.index', _anchor='account-action-' ~ user_id, **criteria) }}"
+               data-status-cancel autofocus>Annuler</a>
+            <button class="btn {{ 'btn-primary' if activating else 'btn-danger' }}" type="submit">
+                {{ 'Réactiver le compte' if activating else 'Désactiver le compte' }}
+            </button>
+        </div>
+    </form>
+</dialog>
+{% endblock %}

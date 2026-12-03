@@ -71,16 +71,18 @@ def test_admin_disabled_during_session_is_denied_on_next_request(app, admin_clie
     assert_admin_page_denied(admin_client.get(ADMIN_URL), 401)
 
 
-def test_admin_has_only_a_get_route(app, admin_client):
+def test_admin_registers_separate_read_and_write_routes(app, admin_client):
     with app.test_request_context():
         assert url_for("admin.index") == ADMIN_URL
         csrf_token = generate_csrf()
         csrf_seed = session["csrf_token"]
 
     admin_rules = [rule for rule in app.url_map.iter_rules() if rule.rule.startswith(ADMIN_URL)]
-    assert [(rule.rule, rule.endpoint, rule.methods) for rule in admin_rules] == [
-        (ADMIN_URL, "admin.index", {"GET", "HEAD", "OPTIONS"})
-    ]
+    assert {rule.endpoint: (rule.rule, rule.methods) for rule in admin_rules} == {
+        "admin.index": (ADMIN_URL, {"GET", "HEAD", "OPTIONS"}),
+        "admin.confirm_status": (ADMIN_URL + "users/<int:user_id>/status/confirm", {"GET", "HEAD", "OPTIONS"}),
+        "admin.set_active": (ADMIN_URL + "users/<int:user_id>/status", {"POST", "OPTIONS"}),
+    }
 
     with admin_client.session_transaction() as state:
         state["csrf_token"] = csrf_seed
