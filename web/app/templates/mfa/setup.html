@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "components/logout_form.html" import logout_form %}
 {% from "components/forms.html" import render_field %}
 {% block title %}Configurer le MFA — SécuLog{% endblock %}
 {% block content %}
@@ -40,7 +41,7 @@
             </form>
         {% endif %}
         <p class="small text-muted mt-3">La session partielle expire cinq minutes après la connexion. Aucun accès privé n'est autorisé avant validation du MFA.</p>
-        <a class="btn btn-outline-primary w-100" href="{{ url_for('auth.login') }}">Retour à la connexion</a>
+        {{ logout_form("Annuler la connexion", "btn btn-outline-secondary w-100 d-inline-flex justify-content-center align-items-center gap-2") }}
     </div>
 </section>
 {% endblock %}

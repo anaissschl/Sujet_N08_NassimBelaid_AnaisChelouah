@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "components/logout_form.html" import logout_form %}
 {% block title %}Mon profil — SécuLog{% endblock %}
 {% block styles %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/profile.css') }}">
@@ -81,6 +82,10 @@
                 <div><dt>Expiration au plus tard</dt><dd><time datetime="{{ access.expires_at.isoformat() }}Z">{{ access.expires_at.strftime('%d/%m/%Y · %H:%M') }} UTC</time></dd></div>
             </dl>
             <p class="profile-session-note">Durée maximale : 30 minutes. Une nouvelle authentification est nécessaire après expiration ou révocation.</p>
+            <div class="d-flex flex-wrap align-items-center gap-3 mt-3">
+                {{ logout_form("Fermer cette session", "btn btn-outline-danger d-inline-flex align-items-center gap-2") }}
+                <span class="small text-muted">Les autres appareils restent connectés.</span>
+            </div>
         </article>
     </div>
 </section>

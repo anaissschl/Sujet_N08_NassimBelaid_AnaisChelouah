@@ -7,7 +7,7 @@ from flask import (
     session,
     url_for,
 )
-from flask_login import current_user, login_required
+from flask_login import current_user, login_required, logout_user
 
 from app.extensions import limiter
 
@@ -17,7 +17,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.extensions import db
 from app.security.auth_sessions import (
     FULL_TOKEN_KEY, FULL_TTL, start_pending_auth, get_pending_session, clear_pending_cookie,
-    get_authenticated_session,
+    get_authenticated_session, revoke_current_sessions,
 )
 from .login_service import authenticate_password, login_limit_key
 from .services import (
@@ -130,6 +130,10 @@ def discard_invalid_full_cookie():
     Les sessions partielles sont encore contrôlées par les routes MFA et login.
     Préserver le CSRF et les messages flash; aucun accès n'est accordé ici.
     """
+    # Laisser logout révoquer les jetons présentés même si leur identité
+    # est déjà invalide. Le CSRF global contrôle toujours ce POST.
+    if request.endpoint == "auth.logout":
+        return
     if FULL_TOKEN_KEY not in session and "_user_id" not in session:
         return
     if current_user.is_authenticated:
@@ -164,3 +168,26 @@ def profile():
         "expires_at": min(live.expires_at, live.created_at + FULL_TTL),
     }
     return render_template("auth/profile.html", account=account, access=access)
+
+
+@auth_bp.post("/logout")
+def logout():
+    """Révoquer les sessions présentées avant d'effacer le navigateur.
+
+    Le CSRF global protège ce POST. Pas de login_required : une session
+    partielle ou déjà expirée doit aussi pouvoir être abandonnée.
+    """
+    try:
+        revoke_current_sessions()
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        # Ne pas annoncer une déconnexion dont la révocation a échoué.
+        abort(500)
+
+    logout_user()
+    session.clear()
+    # Flask-Login supprimera aussi un éventuel ancien cookie remember-me.
+    session["_remember"] = "clear"
+    flash("Vous avez été déconnecté.", "success")
+    return redirect(url_for("auth.login"), code=303)

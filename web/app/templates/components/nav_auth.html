@@ -1,3 +1,4 @@
+{% from "components/logout_form.html" import logout_form %}
 {# Navigation du module Authentification et MFA #}
 
 {% if not current_user.is_authenticated
@@ -31,4 +32,7 @@
         </svg>
         Mon profil
     </a>
+    {{ logout_form("Se déconnecter", "btn btn-outline-primary d-inline-flex align-items-center gap-2") }}
+{% elif "pending_user_id" in session and request.endpoint not in ("mfa.setup", "mfa.verify") %}
+    {{ logout_form("Annuler la connexion", "btn btn-outline-secondary d-inline-flex align-items-center gap-2") }}
 {% endif %}
