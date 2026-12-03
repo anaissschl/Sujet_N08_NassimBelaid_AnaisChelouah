@@ -13,6 +13,15 @@ function setEvaluationPending(pending) {
     evaluationForm.setAttribute("aria-busy", String(pending));
 }
 
+function resetEvaluationPassword() {
+    const evaluationPassword = evaluationForm.elements.namedItem("password");
+    const evaluationToggle = evaluationForm.querySelector("[data-password-toggle]");
+    evaluationPassword.value = "";
+    evaluationPassword.type = "password";
+    evaluationToggle.textContent = "Afficher";
+    evaluationToggle.setAttribute("aria-pressed", "false");
+}
+
 evaluationForm.addEventListener("submit", (event) => {
     if (evaluationSubmit.disabled) {
         event.preventDefault();
@@ -23,11 +32,16 @@ evaluationForm.addEventListener("submit", (event) => {
     }
 });
 
+window.addEventListener("pagehide", resetEvaluationPassword);
+
 window.addEventListener("pageshow", (event) => {
     setEvaluationPending(false);
     const navigation = performance.getEntriesByType("navigation")[0];
-    if (!evaluationResult || event.persisted || navigation?.type === "back_forward"
-        || document.activeElement !== document.body) {
+    if (event.persisted || navigation?.type === "back_forward") {
+        resetEvaluationPassword();
+        return;
+    }
+    if (!evaluationResult || document.activeElement !== document.body) {
         return;
     }
 

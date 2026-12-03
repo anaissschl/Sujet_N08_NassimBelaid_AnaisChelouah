@@ -19,18 +19,21 @@ _STRENGTH_DISPLAY = {
 }
 
 
-def _get_strength_display(result):
+def _get_displayable_result(result):
     if not isinstance(result, dict):
-        return None
+        raise ValueError("Invalid evaluation result.")
 
     strength = result.get("strength")
     recommendations = result.get("recommendations")
-    if not isinstance(strength, str) or strength not in _STRENGTH_DISPLAY:
-        return None
-    if not recommendations_are_approved(strength, recommendations):
-        return None
+    if type(strength) is not str or strength not in _STRENGTH_DISPLAY:
+        raise ValueError("Invalid evaluation strength.")
+    if not isinstance(recommendations, list):
+        raise ValueError("Invalid evaluation recommendations.")
+    recommendations = list(recommendations)
+    if any(type(item) is not str for item in recommendations) or not recommendations_are_approved(strength, recommendations):
+        raise ValueError("Invalid evaluation recommendations.")
 
-    return _STRENGTH_DISPLAY[strength]
+    return {"strength": strength, "recommendations": recommendations}, _STRENGTH_DISPLAY[strength]
 
 
 @evaluation_bp.route("/", methods=["GET", "POST"])
@@ -38,21 +41,21 @@ def _get_strength_display(result):
 @authenticated_required
 def index():
     form = PasswordEvaluationForm()
-    valid_submission = form.validate_on_submit()
-    status = 400 if request.method == "POST" and not valid_submission else 200
+    status = 200
     evaluation_result = None
     strength_display = None
     service_error = None
     simulated = False
 
     try:
+        valid_submission = form.validate_on_submit()
+        if request.method == "POST" and not valid_submission:
+            status = 400
         simulated = is_evaluation_simulated()
         if valid_submission:
-            result = evaluate_password(form.password.data)
-            strength_display = _get_strength_display(result)
-            if strength_display is None:
-                raise ValueError("Invalid evaluation result.")
-            evaluation_result = result
+            evaluation_result, strength_display = _get_displayable_result(
+                evaluate_password(form.password.data)
+            )
     except EvaluationUnavailableError:
         status = 503
         service_error = "Le service d’évaluation est actuellement indisponible."
