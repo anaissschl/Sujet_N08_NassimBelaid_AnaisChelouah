@@ -7,7 +7,7 @@ from flask import (
     session,
     url_for,
 )
-from flask_login import current_user
+from flask_login import current_user, login_required
 
 from app.extensions import limiter
 
@@ -16,7 +16,8 @@ from .forms import RegistrationForm, LoginForm
 from sqlalchemy.exc import SQLAlchemyError
 from app.extensions import db
 from app.security.auth_sessions import (
-    FULL_TOKEN_KEY, start_pending_auth, get_pending_session, clear_pending_cookie,
+    FULL_TOKEN_KEY, FULL_TTL, start_pending_auth, get_pending_session, clear_pending_cookie,
+    get_authenticated_session,
 )
 from .login_service import authenticate_password, login_limit_key
 from .services import (
@@ -139,3 +140,27 @@ def discard_invalid_full_cookie():
     session.permanent = False
     # Ne jamais restaurer une identité via un ancien cookie remember-me.
     session["_remember"] = "clear"
+
+
+@auth_bp.get("/profile")
+@login_required
+def profile():
+    """Profil en lecture seule, réservé au titulaire de la session complète."""
+    live = get_authenticated_session(current_user.id)
+    if live is None:
+        abort(401)
+
+    # Liste blanche : aucun hash, secret MFA, jeton ou identifiant de session.
+    account = {
+        "username": current_user.username,
+        "email": current_user.email,
+        "role": current_user.role,
+        "created_at": current_user.created_at,
+        "mfa_enabled": current_user.mfa_enabled,
+        "is_active": current_user.is_active,
+    }
+    access = {
+        "created_at": live.created_at,
+        "expires_at": min(live.expires_at, live.created_at + FULL_TTL),
+    }
+    return render_template("auth/profile.html", account=account, access=access)
