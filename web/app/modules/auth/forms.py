@@ -86,3 +86,19 @@ class RegistrationForm(FlaskForm):
     )
 
     submit = SubmitField("Créer mon compte")
+
+
+class LoginForm(FlaskForm):
+    email = StringField(
+        "Adresse email",
+        filters=[normalize_identifier],
+        validators=[DataRequired(message="Adresse email obligatoire."),
+                    Length(max=255, message="Adresse email trop longue."),
+                    Email(message="Adresse email invalide.", check_deliverability=False)],
+    )
+    password = PasswordField(
+        "Mot de passe",
+        validators=[DataRequired(message="Mot de passe obligatoire."),
+                    Length(max=128, message="Mot de passe trop long.")],
+    )
+    submit = SubmitField("Se connecter")

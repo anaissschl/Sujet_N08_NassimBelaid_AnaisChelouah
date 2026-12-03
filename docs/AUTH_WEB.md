@@ -99,17 +99,12 @@ Protections mises en place :
 - Refus des utilisateurs déjà authentifiés.
 - Refus pendant une authentification partielle.
 - Rôle USER imposé par le service.
-- Réponses publiques identiques pour les doublons
-  et les inscriptions réussies.
+- Refus HTTP 409 des doublons, avec un message générique (compromis ergonomique documenté).
 - Absence d'authentification automatique.
 - Gestion générique des erreurs internes.
 - Absence de réaffichage des mots de passe.
 
-Après traitement, une redirection HTTP 303 est
-effectuée vers l'accueil.
-
-Cette redirection sera adaptée lorsque la route
-auth.login sera disponible.
+Après une création réussie, la redirection HTTP 303 mène à `/auth/login`. Les doublons restent refusés avec HTTP 409.
 
 Le template register.html hérite de base.html
 et réutilise le composant render_field.
@@ -206,7 +201,7 @@ Depuis le dossier web :
 - Limitation des tentatives : 6 tests.
 - Sécurité complémentaire : 7 tests.
 
-Total attendu : 87 tests.
+Total de référence attendu avant les sessions : 90 tests (dont 3 contrôles anti-écrasement).
 
 Cette suite ne remplace pas un audit de sécurité
 complet ni des tests de charge en production.
@@ -242,8 +237,7 @@ en attente de validation MFA ne voient pas ce bouton.
 La visibilité des liens ne remplace pas les
 vérifications d'autorisation côté serveur.
 
-Les liens vers la connexion, le profil et la
-déconnexion seront ajoutés avec leurs routes.
+Le lien de connexion est disponible ; les liens de profil et de déconnexion suivront leurs routes.
 
 #### Compatibilité et sécurité
 
@@ -313,8 +307,23 @@ et une base SQLite temporaire.
 - Route d'inscription : à réaliser.
 - Interface d'inscription : à réaliser.
 - Limitation des tentatives : à réaliser.
-- Connexion : à réaliser.
+- Connexion : premier facteur et session partielle implémentés, validation locale à confirmer.
 - MFA : à réaliser.
 - Gestion des sessions : à réaliser.
 - Profil : à réaliser.
 - Déconnexion : à réaliser.
+
+## Connexion — premier facteur Argon2id
+
+- `GET/POST /auth/login` (`auth.login`) : formulaire email et mot de passe.
+- Email normalisé selon la convention d'inscription ; mot de passe intact.
+- Vérification Argon2id, hash fictif pour les comptes inconnus, message générique HTTP 401 pour les mauvais identifiants et comptes désactivés.
+- Réactualisation conditionnelle d'un hash ancien.
+- Limites POST : 5/minute/IP et 10/15 minutes/identifiant normalisé (compteurs en mémoire).
+- CSRF, no-store, aucun paramètre de redirection externe accepté.
+- Après validation : session partielle serveur de cinq minutes, nouveau jeton aléatoire de 32 octets, empreinte SHA-256 en SQLite, ancienne session partielle révoquée.
+- `pending_user_id`, `pending_auth_at` et `pending_session_token` dans la session Flask ; aucun mot de passe ni hash du mot de passe.
+- Aucun appel à `login_user` avant le MFA.
+- `/mfa/setup` et `/mfa/verify` sont uniquement des points d'entrée GET provisoires et contrôlés ; ils ne valident aucun code et ne donnent aucun accès privé.
+- La révocation atomique lors de la désactivation administrative reste à raccorder côté administration via `revoke_user_sessions` dans la même transaction. La consommation atomique du parcours partiel et les sessions complètes seront réalisées avec le MFA.
+- Tests : `web/tests/test_auth_login.py`, à exécuter localement.

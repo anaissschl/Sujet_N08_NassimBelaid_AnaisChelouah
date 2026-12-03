@@ -9,3 +9,7 @@ auth_bp = Blueprint(
 
 
 from . import routes
+
+@auth_bp.record_once
+def configure_login_view(state):
+    state.app.login_manager.login_view = "auth.login"

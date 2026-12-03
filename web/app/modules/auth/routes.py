@@ -12,7 +12,13 @@ from flask_login import current_user
 from app.extensions import limiter
 
 from . import auth_bp
-from .forms import RegistrationForm
+from .forms import RegistrationForm, LoginForm
+from sqlalchemy.exc import SQLAlchemyError
+from app.extensions import db
+from app.security.auth_sessions import (
+    start_pending_auth, get_pending_session, clear_pending_cookie,
+)
+from .login_service import authenticate_password, login_limit_key
 from .services import (
     register_user,
     RegistrationConflict,
@@ -78,6 +84,39 @@ def register():
     )
 
     return redirect(
-        url_for("index"),
+        url_for("auth.login"),
         code=303,
     )
+
+
+@auth_bp.route("/login", methods=["GET", "POST"])
+@limiter.limit("5 per minute", methods=["POST"])
+@limiter.limit("10 per 15 minutes", methods=["POST"], key_func=login_limit_key)
+def login():
+    if current_user.is_authenticated:
+        return redirect(url_for("index"), code=303)
+
+    form = LoginForm()
+    if request.method == "GET":
+        pending = get_pending_session()
+        if pending is None:
+            clear_pending_cookie()
+        return render_template("auth/login.html", form=form, pending=pending)
+
+    if not form.validate_on_submit():
+        return render_template("auth/login.html", form=form, pending=None), 400
+
+    try:
+        user = authenticate_password(form.email.data, form.password.data)
+        if user is None:
+            flash("Identifiants incorrects ou connexion impossible.", "danger")
+            return render_template("auth/login.html", form=form, pending=None), 401
+        mfa_enabled = user.mfa_enabled
+        start_pending_auth(user)
+    except SQLAlchemyError:
+        db.session.rollback()
+        abort(500)
+
+    endpoint = "mfa.verify" if mfa_enabled else "mfa.setup"
+    # Ne pas utiliser le paramètre next : destinations internes imposées.
+    return redirect(url_for(endpoint), code=303)

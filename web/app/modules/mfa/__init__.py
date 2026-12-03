@@ -5,3 +5,5 @@ mfa_bp = Blueprint(
     __name__,
     url_prefix="/mfa"
 )
+
+from . import routes

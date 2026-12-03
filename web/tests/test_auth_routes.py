@@ -79,7 +79,7 @@ def test_registration_success(app, client):
     )
 
     assert response.status_code == 303
-    assert response.headers["Location"] == "/"
+    assert response.headers["Location"] == "/auth/login"
 
     with app.app_context():
 
@@ -102,7 +102,7 @@ def test_registration_success(app, client):
         assert "pending_user_id" not in session
         assert TEST_PASSWORD not in str(session)
 
-    page = client.get("/")
+    page = client.get("/auth/login")
 
     assert SUCCESS_MESSAGE in unescape(
         page.get_data(as_text=True)
@@ -130,7 +130,7 @@ def test_registration_duplicate(
 
     assert first.status_code == 303
 
-    first_page = client.get("/")
+    first_page = client.get("/auth/login")
 
     assert SUCCESS_MESSAGE in unescape(
         first_page.get_data(as_text=True)

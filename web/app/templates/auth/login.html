@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% from "components/forms.html" import render_field %}
+{% block title %}Connexion — SécuLog{% endblock %}
+{% block content %}
+<section class="auth-container" aria-labelledby="login-title">
+    <div class="app-card">
+        <div class="text-center mb-4">
+            <div class="feature-icon mx-auto" aria-hidden="true">2FA</div>
+            <h1 id="login-title" class="h3 mb-2">Se connecter</h1>
+            <p class="text-muted mb-0">Accédez à votre espace sécurisé.</p>
+        </div>
+        {% if pending %}
+            <p class="small"><a href="{{ url_for('mfa.verify' if pending.user.mfa_enabled else 'mfa.setup') }}">Reprendre la vérification MFA</a></p>
+        {% endif %}
+        <form method="POST" action="{{ url_for('auth.login') }}">
+            {{ form.hidden_tag() }}
+            {{ render_field(form.email, autocomplete="username") }}
+            {{ render_field(form.password, autocomplete="current-password", reveal=true) }}
+            {{ form.submit(class_="btn btn-primary w-100 mt-2") }}
+        </form>
+        <div class="border rounded-3 bg-light p-3 mt-4">
+            <h2 class="h6">Authentification à deux facteurs</h2>
+            <p class="small text-muted mb-0">Le mot de passe seul ne suffit pas. Le second facteur est obligatoire.</p>
+        </div>
+        {% if 'pending_user_id' not in session %}
+            <p class="text-center small mt-4 mb-0">Pas encore de compte ? <a href="{{ url_for('auth.register') }}">S'inscrire</a></p>
+        {% endif %}
+    </div>
+</section>
+{% endblock %}
