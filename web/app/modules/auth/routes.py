@@ -26,7 +26,6 @@ from .services import (
 def register():
     """Afficher et traiter le formulaire d'inscription."""
 
-    # Réserver l'inscription aux visiteurs
     if current_user.is_authenticated:
         abort(403)
 
@@ -41,14 +40,12 @@ def register():
             form=form,
         )
 
-    # Validation des données
     if not form.validate_on_submit():
         return render_template(
             "auth/register.html",
             form=form,
         ), 400
 
-    # Création du compte
     try:
         register_user(
             username=form.username.data,
@@ -57,8 +54,17 @@ def register():
         )
 
     except RegistrationConflict:
-        # Ne pas révéler l'existence d'un compte.
-        pass
+
+        flash(
+            "Impossible de créer ce compte. "
+            "Veuillez utiliser d'autres identifiants.",
+            "danger",
+        )
+
+        return render_template(
+            "auth/register.html",
+            form=form,
+        ), 409
 
     except RegistrationValidationError:
         abort(400)
@@ -66,10 +72,9 @@ def register():
     except RegistrationPersistenceError:
         abort(500)
 
-    # Même réponse pour une création et un doublon.
     flash(
-        "Votre demande d'inscription a été traitée.",
-        "info",
+        "Votre compte a été créé avec succès.",
+        "success",
     )
 
     return redirect(

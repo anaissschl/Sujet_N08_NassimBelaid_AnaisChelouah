@@ -1,9 +1,11 @@
 import logging
+from multiprocessing.reduction import duplicate
 import re
 import time
 
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
+from urllib import response
 
 import pytest
 
@@ -306,10 +308,10 @@ def test_registration_does_not_expose_secrets(
         )
 
     assert response.status_code == 200
-    assert duplicate.status_code == 200
+    assert duplicate.status_code == 409
 
     assert response.history[0].status_code == 303
-    assert duplicate.history[0].status_code == 303
+    assert not duplicate.history
 
     with app.app_context():
 

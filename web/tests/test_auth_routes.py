@@ -15,9 +15,11 @@ from app.modules.auth.services import (
 REGISTER_URL = "/auth/register"
 
 TEST_PASSWORD = "SyntheticTestPassword123!"
+SUCCESS_MESSAGE = "Votre compte a été créé avec succès."
 
-GENERIC_MESSAGE = (
-    "Votre demande d'inscription a été traitée."
+CONFLICT_MESSAGE = (
+    "Impossible de créer ce compte. "
+    "Veuillez utiliser d'autres identifiants."
 )
 
 
@@ -102,9 +104,9 @@ def test_registration_success(app, client):
 
     page = client.get("/")
 
-    assert GENERIC_MESSAGE in unescape(
+    assert SUCCESS_MESSAGE in unescape(
         page.get_data(as_text=True)
-        )
+)
 
 
 @pytest.mark.parametrize(
@@ -130,6 +132,10 @@ def test_registration_duplicate(
 
     first_page = client.get("/")
 
+    assert SUCCESS_MESSAGE in unescape(
+        first_page.get_data(as_text=True)
+    )
+
     second = client.post(
         REGISTER_URL,
         data=registration_data(
@@ -139,27 +145,19 @@ def test_registration_duplicate(
         ),
     )
 
-    assert second.status_code == first.status_code
+    assert second.status_code == 409
 
-    assert (
-        second.headers["Location"]
-        == first.headers["Location"]
+    html = unescape(
+        second.get_data(as_text=True)
     )
 
-    second_page = client.get("/")
-
-    assert GENERIC_MESSAGE in unescape(
-        first_page.get_data(as_text=True)
-        )
-
-    assert GENERIC_MESSAGE in unescape(
-        second_page.get_data(as_text=True)
-        )
+    assert CONFLICT_MESSAGE in html
+    assert SUCCESS_MESSAGE not in html
+    assert "Location" not in second.headers
 
     with app.app_context():
 
         assert User.query.count() == 1
-
 
 def test_invalid_registration(app, client):
 
@@ -208,14 +206,18 @@ def test_registration_rate_limit(app, client):
 
     data = registration_data(client)
 
-    for _ in range(5):
+    for attempt in range(5):
 
         response = client.post(
             REGISTER_URL,
             data=data,
         )
 
-        assert response.status_code == 303
+        expected_status = (
+            303 if attempt == 0 else 409
+        )
+
+        assert response.status_code == expected_status
 
     response = client.post(
         REGISTER_URL,
@@ -282,3 +284,88 @@ def test_registration_persistence_failure(
     with app.app_context():
 
         assert User.query.count() == 0
+
+@pytest.mark.parametrize(
+    "username,email",
+    [
+        ("other_user", "alice@example.com"),
+        ("alice", "other@example.com"),
+        ("alice", "alice@example.com"),
+    ],
+)
+def test_duplicate_registration_does_not_overwrite_account(
+    app,
+    client,
+    username,
+    email,
+):
+
+    original_password = TEST_PASSWORD
+    new_password = "AnotherSyntheticPassword456!"
+
+    # Création du compte original
+    response = client.post(
+        REGISTER_URL,
+        data=registration_data(client),
+    )
+
+    assert response.status_code == 303
+
+    # Sauvegarde des informations originales
+    with app.app_context():
+
+        user = User.query.filter_by(
+            username="alice"
+        ).one()
+
+        original_id = user.id
+        original_username = user.username
+        original_email = user.email
+        original_hash = user.password_hash
+        original_created_at = user.created_at
+
+    # Tentative d'inscription en double
+    response = client.post(
+        REGISTER_URL,
+        data=registration_data(
+            client,
+            username=username,
+            email=email,
+            password=new_password,
+            confirm_password=new_password,
+        ),
+    )
+
+    assert response.status_code == 409
+
+    # Vérification de la conservation du compte
+    with app.app_context():
+
+        assert User.query.count() == 1
+
+        user = db.session.get(User, original_id)
+
+        assert user is not None
+        assert user.username == original_username
+        assert user.email == original_email
+        assert user.password_hash == original_hash
+        assert user.created_at == original_created_at
+
+        assert user.role == Role.USER.value
+        assert user.is_active is True
+
+        assert user.mfa_enabled is False
+        assert user.mfa_secret_encrypted is None
+        assert user.mfa_last_used_step is None
+
+        # L'ancien mot de passe reste valide
+        assert verify_password(
+            user.password_hash,
+            original_password,
+        )
+
+        # Le nouveau mot de passe est refusé
+        assert not verify_password(
+            user.password_hash,
+            new_password,
+        )

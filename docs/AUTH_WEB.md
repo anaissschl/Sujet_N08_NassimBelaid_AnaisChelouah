@@ -267,6 +267,30 @@ Vérifications manuelles recommandées :
 - Affichage et masquage des mots de passe.
 - Absence d'erreurs CSP.
 
+### Gestion des inscriptions en double
+
+Les noms d'utilisateur et les adresses email
+doivent être uniques.
+
+Une inscription réussie déclenche une redirection
+HTTP 303 et un message de confirmation.
+
+Une inscription en double retourne une réponse
+HTTP 409 et un message d'erreur générique.
+
+L'utilisateur reste sur le formulaire d'inscription.
+
+Aucun compte existant ne peut être modifié ou écrasé.
+
+Le message d'erreur ne précise pas quel identifiant
+est déjà utilisé.
+
+Cette distinction entre succès et refus constitue
+un compromis ergonomique introduisant un risque
+résiduel d'énumération des comptes.
+
+La limitation des tentatives reste obligatoire.
+
 ## 4. Tests automatisés
 
 Fichiers :
