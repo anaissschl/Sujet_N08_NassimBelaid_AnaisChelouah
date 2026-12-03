@@ -18,9 +18,11 @@ from .services import (
 
 
 def mfa_account_limit_key():
-    user_id = session.get("pending_user_id")
-    if type(user_id) is int and 1 <= user_id <= 2**63 - 1:
-        return f"account:{user_id}"
+    # Un ancien cookie révoqué ou expiré ne doit pas épuiser le quota
+    # du compte. Seule une session partielle encore valide est attribuée.
+    pending = get_pending_session()
+    if pending is not None:
+        return f"account:{pending.user_id}"
     return f"anonymous:{get_remote_address()}"
 
 
@@ -127,14 +129,16 @@ def pending_page(expected_enabled):
 
 
 @mfa_bp.route("/setup", methods=["GET", "POST"])
-@limiter.limit("5 per minute", methods=["POST"])
-@limiter.limit("10 per 15 minutes", methods=["POST"], key_func=mfa_account_limit_key)
+@limiter.shared_limit("5 per minute", scope="mfa-ip", methods=["POST"])
+@limiter.shared_limit("10 per 15 minutes", scope="mfa-account",
+                      methods=["POST"], key_func=mfa_account_limit_key)
 def setup():
     return pending_page(False)
 
 
 @mfa_bp.route("/verify", methods=["GET", "POST"])
-@limiter.limit("5 per minute", methods=["POST"])
-@limiter.limit("10 per 15 minutes", methods=["POST"], key_func=mfa_account_limit_key)
+@limiter.shared_limit("5 per minute", scope="mfa-ip", methods=["POST"])
+@limiter.shared_limit("10 per 15 minutes", scope="mfa-account",
+                      methods=["POST"], key_func=mfa_account_limit_key)
 def verify():
     return pending_page(True)

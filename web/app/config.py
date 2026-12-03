@@ -29,6 +29,10 @@ class Config:
     # Rate limiting
     RATELIMIT_STORAGE_URI = "memory://"
     RATELIMIT_HEADERS_ENABLED = True
+    RATELIMIT_STRATEGY = "fixed-window"
+    RATELIMIT_SWALLOW_ERRORS = False
+    RATELIMIT_IN_MEMORY_FALLBACK_ENABLED = False
+    RATELIMIT_RETRY_AFTER = "delta-seconds"
 
     # Request size limit
     MAX_CONTENT_LENGTH = 16 * 1024
