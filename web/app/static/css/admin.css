@@ -1,7 +1,7 @@
 .admin-container {
-    --admin-heading: #173b75;
-    --admin-muted: #526580;
-    --admin-accent: #285fd1;
+    --admin-heading: var(--color-heading);
+    --admin-muted: var(--color-muted);
+    --admin-accent: var(--color-primary);
     max-width: 72rem;
     margin-inline: auto;
 }
@@ -19,7 +19,7 @@
 
 .admin-header h1 {
     margin-bottom: 0.35rem;
-    font-size: clamp(1.875rem, 5vw, 2.5rem);
+    font-size: clamp(1.75rem, 4vw, 2.25rem);
     line-height: 1.15;
 }
 
@@ -46,8 +46,8 @@
     place-items: center;
     flex: none;
     border-radius: var(--radius-md);
-    background: #eef4ff;
-    color: #1746b5;
+    background: var(--color-primary-soft);
+    color: var(--color-primary);
 }
 
 .admin-header-icon {
@@ -80,7 +80,7 @@
 .admin-accounts {
     min-width: 0;
     padding: clamp(1.125rem, 3vw, 1.75rem);
-    box-shadow: 0 4px 18px rgb(23 59 117 / 5%);
+    box-shadow: var(--shadow-card);
 }
 
 .admin-stat dt {
@@ -108,6 +108,7 @@
 }
 
 .admin-table-scroll {
+    position: relative;
     max-width: 100%;
     overflow-x: auto;
     border: 1px solid var(--color-border);
@@ -226,6 +227,9 @@
 .admin-confirmation {
     width: min(28rem, calc(100% - 2rem));
     margin: auto;
+    max-height: calc(100% - 2rem);
+    overflow-y: auto;
+    color: var(--color-text);
 }
 
 .admin-confirmation[open]:not(:modal) {
@@ -263,3 +267,13 @@
     .admin-header { align-items: flex-start; }
     .admin-filters { grid-template-columns: minmax(0, 1fr); }
 }
+
+
+@media (max-width: 575.98px) {
+    .admin-confirmation-actions > * { flex: 1 1 100%; }
+    .admin-header-icon { width: 2.75rem; height: 2.75rem; }
+    .admin-pagination .btn { padding-inline: 12px; }
+}
+
+.admin-table-help { display: none; color: var(--color-muted); font-size: .875rem; margin-bottom: .5rem; }
+@media (max-width: 991.98px) { .admin-table-help { display: block; } }

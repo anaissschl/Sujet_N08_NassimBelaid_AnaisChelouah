@@ -4,13 +4,19 @@
 
     {{ field.label(class_="form-label") }}
 
+    {% set field_options = {} %}
+    {% if field.errors %}
+        {% set help_id = (field.render_kw or {}).get('aria-describedby', '') %}
+        {% set field_options = {'aria-describedby': (help_id ~ ' ' ~ field.id ~ '-errors')|trim} %}
+    {% endif %}
     <div class="{{ 'input-group' if reveal else '' }}">
 
         {{ field(
             class_="form-control" ~
                 (" is-invalid" if field.errors else ""),
             autocomplete=autocomplete,
-            aria_invalid="true" if field.errors else "false"
+            aria_invalid="true" if field.errors else "false",
+            **field_options
         ) }}
 
         {% if reveal %}
@@ -27,11 +33,13 @@
 
     </div>
 
-    {% for error in field.errors %}
-        <div class="field-error">
-            {{ error }}
+    {% if field.errors %}
+        <div id="{{ field.id }}-errors" class="field-error">
+            {% for error in field.errors %}
+                <div>{{ error }}</div>
+            {% endfor %}
         </div>
-    {% endfor %}
+    {% endif %}
 
 </div>
 

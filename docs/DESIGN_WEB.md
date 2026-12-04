@@ -8,6 +8,9 @@ SécuLog adopte un thème clair, professionnel et épuré, avec une typographie 
 |---|---|---|
 | --color-primary | #1D4ED8 | Actions principales |
 | --color-primary-hover | #1E40AF | Survol |
+| --color-primary-soft | #EFF6FF | Fonds des liens actifs et icônes |
+| --color-heading | #173B75 | Titres des modules |
+| --shadow-card | 0 4px 18px rgb(15 23 42 / 5%) | Ombre commune |
 | --color-text | #0F172A | Texte |
 | --color-muted | #64748B | Texte secondaire |
 | --color-background | #F8FAFC | Fond |
@@ -71,6 +74,19 @@ Pour l'inscription, utiliser `new-password` ; pour l'évaluation, éviter l'auto
 
 ## Ressources locales et responsive
 
-Bootstrap CSS est conservé dans `static/vendor/bootstrap/` avec sa licence (version proposée durant l'initialisation : 5.3.9 ; vérifier le fichier réellement installé). Aucun JS Bootstrap n'est requis par le socle. Ne pas charger de CDN, styles inline ou scripts inline : la CSP les bloque. Les styles spécifiques utilisent auth.css, mfa.css, evaluation.css, admin.css et les blocs du template. Préserver les styles communs sans modification concurrente.
+Bootstrap CSS est conservé dans `static/vendor/bootstrap/` avec sa licence (version proposée durant l'initialisation : 5.3.9 ; vérifier le fichier réellement installé). Aucun JS Bootstrap n'est requis par le socle. Ne pas charger de CDN, styles inline ou scripts inline : la CSP les bloque. Les styles spécifiques utilisent profile.css, evaluation.css et admin.css. Les composants auth/MFA partagent main.css. Préserver les conditions de visibilité RBAC, le formulaire POST de déconnexion et le CSRF.
 
-Tester à 375, 768 et 1440 px, au clavier (focus visible), avec labels et messages d'erreur compréhensibles ; vérifier l'absence de débordement et les erreurs CSP dans la console. L'accueil actuel présente le projet et les fonctions prévues ; il ne constitue pas encore l'application métier finale.
+Tester à 375, 768 et 1440 px, au clavier (focus visible), avec labels et messages d'erreur compréhensibles ; vérifier l'absence de débordement et les erreurs CSP dans la console. L'accueil précise que l'évaluation est simulée à l'étape 03 ; le modèle Random Forest réel est réservé à l'étape 04.
+
+
+## Harmonisation après fusion (3.3.7)
+
+- Navigation : mêmes classes pour les liens Accueil, Évaluation, Administration et Mon profil. `aria-current` marque la page ou la section courante ; le texte souligné et le fond bleu clair rendent l'état identifiable sans se fier uniquement à la couleur. Sur mobile, les liens passent à la ligne sans menu dépendant de JavaScript. Les boutons d'inscription, connexion et déconnexion restent visibles selon les conditions existantes.
+- Cartes et actions : tokens communs pour les titres, arrondis, ombres, accents et boutons ; le bandeau distinctif du profil et les couleurs de robustesse sont conservés. Les champs et boutons de révélation tiennent ensemble sur petit écran.
+- Accessibilité : lien d'évitement vers `main-content` (focus clavier), association des erreurs de champ par `aria-describedby` sans supprimer l'aide existante, repère d'étape MFA, focus visible, transitions réduites si demandé.
+- Administration : tableau défilable dans son conteneur, `position: relative` pour y confiner notamment les éléments masqués visuellement, aide au défilement sur petit écran, zone accessible au clavier ; confirmation et annulation restent accessibles et distinctes.
+- Aucune modification des validations serveur, des routes, des règles d'accès, des jetons CSRF, du stockage, du JavaScript de confidentialité ou du modèle IA. Aucun CDN, style/script inline dans les templates livrés ni nouvelle dépendance.
+
+### Contrôles à effectuer
+
+Lancer `run_local.py --scenario medium` depuis `web/` et tester 320, 375, 768 et 1440 px dans les outils de développement du navigateur. Vérifier en particulier la navigation ADMIN, le QR MFA, la saisie de code, le champ d'évaluation, le tableau (défilement uniquement interne), la confirmation (Annuler, Échap), le profil et les erreurs. Tester Tab puis Entrée sur le lien d'évitement, les labels/erreurs, et l'affichage/masquage. Vérifier l'absence d'erreurs CSP dans la console et l'absence de mot de passe évalué réaffiché. Utiliser des données fictives. Voir `RECETTE_FONCTIONNELLE_WEB.md`.

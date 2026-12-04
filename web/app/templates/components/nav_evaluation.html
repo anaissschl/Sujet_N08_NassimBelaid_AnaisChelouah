@@ -3,7 +3,7 @@
     (can_administer, 'admin', 'admin.index', 'Administration')
 ] if allowed %}
     {% set is_current = request.blueprint == section %}
-    <a class="app-nav-link d-inline-flex align-items-center rounded-3 px-2 py-3{% if is_current %} bg-primary-subtle text-primary-emphasis fw-semibold text-decoration-underline{% endif %}"
+    <a class="app-nav-link"
        href="{{ url_for(endpoint) }}"{% if is_current %} aria-current="{{ 'page' if request.endpoint == endpoint else 'location' }}"{% endif %}>
         {{ label }}
     </a>

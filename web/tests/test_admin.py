@@ -166,7 +166,7 @@ def test_admin_interface_displays_zero_counts_and_accessible_empty_table(admin_c
     assert sum(tag == "tr" for tag, _ in tags) == 2
     assert ("td", {"colspan": "6", "class": "admin-table-pending"}) in tags
     assert ("div", {
-        "class": "admin-table-scroll", "role": "region", "aria-labelledby": "admin-accounts-title", "tabindex": "0",
+        "class": "admin-table-scroll", "role": "region", "aria-labelledby": "admin-accounts-title", "tabindex": "0", "aria-describedby": "admin-table-help",
     }) in tags
     assert ("form", {"class": "admin-filters", "method": "get", "action": ADMIN_URL}) in tags
     assert {attrs.get("for") for tag, attrs in tags if tag == "label"} == {"admin-query", "admin-status"}

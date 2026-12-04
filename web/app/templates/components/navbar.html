@@ -21,7 +21,7 @@
 
         <div class="app-nav-links">
             <a class="app-nav-link"
-            href="{{ url_for('index') }}">
+            href="{{ url_for('index') }}"{% if request.endpoint == "index" %} aria-current="page"{% endif %}>
                 Accueil
             </a>
             {% include "components/nav_evaluation.html" %}

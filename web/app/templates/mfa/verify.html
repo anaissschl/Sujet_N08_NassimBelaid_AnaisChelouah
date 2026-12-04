@@ -6,6 +6,7 @@
 <section class="auth-container" aria-labelledby="mfa-title">
     <div class="app-card">
         <div class="feature-icon mx-auto" aria-hidden="true">2FA</div>
+        <p class="mfa-step text-center mb-2">Étape 2 sur 2 · Double authentification</p>
         <h1 id="mfa-title" class="h3 text-center mb-3">Vérifier le MFA</h1>
         <p class="text-muted">Votre mot de passe est vérifié. Saisissez le code actuel de votre application d'authentification pour terminer la connexion.</p>
         <form method="POST" action="{{ url_for('mfa.verify') }}">

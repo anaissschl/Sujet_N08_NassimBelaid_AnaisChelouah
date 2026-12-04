@@ -26,10 +26,11 @@
 </head>
 
 <body>
+    <a class="skip-link" href="#main-content">Aller au contenu principal</a>
 
     {% include "components/navbar.html" %}
 
-    <main id="main-content"
+    <main id="main-content" tabindex="-1"
           class="app-main {% block main_class %}{% endblock %}">
 
         <div class="container">

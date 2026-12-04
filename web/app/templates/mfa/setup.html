@@ -6,6 +6,7 @@
 <section class="auth-container" aria-labelledby="mfa-title">
     <div class="app-card">
         <div class="feature-icon mx-auto" aria-hidden="true">2FA</div>
+        <p class="mfa-step text-center mb-2">Étape 2 sur 2 · Double authentification</p>
         <h1 id="mfa-title" class="h3 text-center mb-3">Configurer le MFA</h1>
         <p class="text-muted">Votre mot de passe est vérifié. Configurez maintenant une application d'authentification à deux facteurs.</p>
         {% if qr %}
@@ -16,7 +17,7 @@
             </ol>
             <div class="text-center mb-3">
                 <img src="{{ qr }}" alt="QR code de configuration TOTP SécuLog"
-                     class="img-fluid border rounded" width="280" height="280">
+                     class="img-fluid border rounded mfa-qr" width="280" height="280">
             </div>
             <details class="border rounded p-3 mb-3">
                 <summary>Impossible de scanner ? Saisir la clé manuellement</summary>

@@ -44,3 +44,23 @@ Ne pas multiplier les soumissions incorrectes : les quotas sont actifs. Les phas
 ```
 
 Base connue : 483 tests réussis avant 3.3.6. Correctif : 13 nouveaux cas CLI et deux parcours complets paramétrés HTTP/HTTPS simulé ; 498 tests attendus au total (à confirmer par collecte/exécution locale). Les deux tests administratifs CSRF déjà présents utilisent aussi la nouvelle commande. Les tests de concurrence, confidentialité, expiration, anti-rejeu et CSRF antérieurs restent obligatoires. L'HTTPS réel et le déploiement ne sont pas vérifiés par le client Flask.
+
+
+## Recette visuelle 3.3.7 (à renseigner)
+
+Démarrer en HTTP local : `python run_local.py --scenario medium` (dans l'environnement `web/.venv`). Utiliser Firefox ou Edge, F12 puis mode responsive.
+
+| Écran | 320/375 px | 768 px | 1440 px | Points de contrôle |
+|---|---|---|---|---|
+| Accueil visiteur / USER / ADMIN | À vérifier | À vérifier | À vérifier | Liens selon rôle, page courante, simulation annoncée |
+| Inscription et connexion | À vérifier | À vérifier | À vérifier | Cartes, labels, erreurs, afficher/masquer |
+| Configuration et vérification MFA | À vérifier | À vérifier | À vérifier | QR dans la carte, saisie, annulation POST |
+| Profil | À vérifier | À vérifier | À vérifier | Informations longues, dates, actions |
+| Évaluation | À vérifier | À vérifier | À vérifier | Champ vide après POST, résultat, recommandations |
+| Administration | À vérifier | À vérifier | À vérifier | Compteurs, filtres, tableau défilable sans débordement de page |
+| Confirmation administrative | À vérifier | À vérifier | À vérifier | Dialogue, focus, Annuler, Échap, boutons sur mobile |
+| Pages d'erreur | À vérifier | À vérifier | À vérifier | Lisibilité et retour à l'accueil |
+
+Clavier : Tab atteint d'abord le lien d'évitement, Entrée déplace le focus au contenu principal. Vérifier la navigation et le tableau au clavier, la préférence de mouvement réduit, puis les formulaires sans JavaScript lorsque pertinent. Vérifier les ressources locales et les erreurs CSP dans la console.
+
+Suite automatisée attendue : 504 cas (498 précédents + 6 nouveaux). Ce chiffre ne remplace pas la recette visuelle.

@@ -32,8 +32,8 @@ Les échecs se répartissaient en 42 différences de comportement HTTP (302 au l
 | 3.3.3 — Adaptation des six autres tests | Validée | Les six tests corrigés ont réussi, selon le retour local ; suite de référence de 469 cas. |
 | 3.3.4 — Révocation administrative et concurrence | Validée par les tests automatisés | 477 réussis, aucun échec, selon le retour local. Migration de la base de développement et essais manuels à confirmer séparément. |
 | 3.3.5 — HTTP local, HTTPS futur et CSRF | Validée par les tests automatisés | 483 réussis, aucun échec, selon le retour local. |
-| 3.3.6 — Validation fonctionnelle complète | Correctif préparé, à valider | 498 cas attendus ; commande CLI et recette intégrée. |
-| 3.3.7 — Harmonisation des interfaces | À faire | Navigation, design et responsive. |
+| 3.3.6 — Validation fonctionnelle complète | Validée par les tests automatisés | Tous les tests réussis selon le retour utilisateur (suite attendue de 498 cas). |
+| 3.3.7 — Harmonisation des interfaces | Correctif préparé, à valider | 504 cas attendus ; recette navigateur réelle à effectuer. |
 | 3.3.8 — Documentation et finalisation | À faire | Synchroniser les contrats, guides et résultats communs. |
 
 ## 3. Phase 3.3.1 — Audit du code fusionné
@@ -405,3 +405,50 @@ L'inscription publique force USER et ne doit jamais accepter un rôle provenant 
 ### 11.5. Validation et limites
 
 483 + 13 + 2 = 498 tests attendus. Exécuter depuis `web/` `python -m pytest tests/test_create_admin.py tests/test_local_csrf_integration.py -q` puis la suite complète et `python -m pip check`. Les dépendances Flask/PyOTP manquent dans l'environnement de préparation ; la compilation et les vérifications statiques ne constituent pas une exécution des tests. La validation manuelle reste à renseigner dans la recette. Ne pas créer un second ADMIN si un compte existant suffit. Pas de mécanisme de récupération MFA, pas de déploiement TLS ni de modification du modèle Random Forest. Les commandes sont prévues pour la base déjà migrée à 3.3.4 (ou initialisée sur une nouvelle installation). Les phases graphiques et d'harmonisation globale des anciens documents restent à venir.
+
+
+**Validation 3.3.6 :** l'utilisateur confirme que tous les tests sont fonctionnels. La suite attendue comportait 498 cas. Aucun SHA, durée ni compte rendu exhaustif de la recette manuelle n'a été communiqué.
+
+## 12. Phase 3.3.7 — Harmonisation des interfaces
+
+**Commit proposé :** `style(web): harmonize integrated interfaces`
+**État :** correctif préparé à partir du ZIP fusionné et des correctifs 3.3.2 à 3.3.6, dont la version révisée HTTP local de 3.3.5. SHA et validation locale à renseigner.
+
+### 12.1. Décision
+
+Conserver la charte bleue et blanche existante et le travail visuel des deux membres. Centraliser les styles partagés plutôt que créer une nouvelle interface ou ajouter un framework. Les liens restent visibles sans JavaScript ; aucun changement de permissions. Le bandeau du profil, les trois niveaux de robustesse et le dialogue d'administration sont conservés.
+
+### 12.2. Fichiers CSS
+
+- `web/app/static/css/main.css` : tokens partagés de couleur de titre, fond bleu clair et ombre ; liens de navigation cohérents et actifs, boutons d'au moins 44 px, retour à la ligne sur mobile ; cartes auth/MFA, note d'information, QR et champs ; focus clavier et lien d'évitement. Pourquoi : uniformiser les composants sans modifier les routes et améliorer l'usage sur petit écran.
+- `web/app/static/css/evaluation.css` : réutilise les tokens communs, rapproche le bouton principal et le titre des autres modules ; conserve les états de robustesse, le spinner et les règles de mouvement réduit. Pourquoi : conserver l'identité et les fonctionnalités du lot du binôme.
+- `web/app/static/css/admin.css` : tokens communs, dialogue adapté aux petits écrans, zone de tableau positionnée relativement (évite le débordement de page dû notamment aux éléments masqués visuellement), aide au défilement et actions mobiles. Pourquoi : le tableau doit défiler sans élargir tout le document.
+- `web/app/static/css/profile.css` : ombre, arrondis, titres et accents communs ; retire la règle de navigation spécifique au profil. Pourquoi : le profil conserve son bandeau de sécurité sans modifier la navigation globale.
+
+### 12.3. Templates
+
+- `web/app/templates/base.html` : lien d'évitement vers le contenu principal et `tabindex=-1` sur le main ; accès clavier direct.
+- `web/app/templates/components/navbar.html` : marque Accueil comme page courante, sans ajouter de lien.
+- `web/app/templates/components/nav_auth.html` : utilise la classe commune pour Mon profil, sans toucher aux conditions ni au formulaire de déconnexion.
+- `web/app/templates/components/nav_evaluation.html` : supprime les utilitaires visuels spécifiques au profit du style commun ; conserve les décisions `can_evaluate`, `can_administer` et les valeurs `aria-current` du binôme.
+- `web/app/templates/components/forms.html` : rattache les messages d'erreur à leur champ via `aria-describedby`, conserve l'aide existante de l'évaluation ; pas de changement de rendu des valeurs par WTForms, du contrôle Afficher/Masquer ou des champs cachés. Pourquoi : accessibilité des erreurs, sans fuite.
+- `web/app/templates/auth/login.html` : icône locale SVG et encart de sécurité commun ; présentation plus proche de l'inscription.
+- `web/app/templates/auth/register.html` : encart commun, suppression d'une classe d'espacement non utile ; règles et champs inchangés.
+- `web/app/templates/mfa/setup.html` : repère étape 2/2 et QR adaptable à la largeur ; génération/activation/annulation et clé inchangées.
+- `web/app/templates/mfa/verify.html` : même repère d'étape ; formulaire et code TOTP inchangés.
+- `web/app/templates/index.html` : explique que le Random Forest sera intégré à l'étape 04 ; ne laisse plus croire à une analyse réelle en étape 03.
+- `web/app/templates/admin/index.html` : aide au défilement et description accessible du tableau ; aucune modification des actions administratives, critères ou données.
+
+### 12.4. Tests et documents
+
+- `web/tests/test_admin.py` : ajoute le nouvel attribut `aria-describedby` à l’assertion exacte du conteneur de tableau vide ; conserve tous les attributs précédemment attendus et toutes les assertions de sécurité.
+- `web/tests/test_ui_harmonization.py` (nouveau) : 6 cas (3 rôles sur l'accueil, 2 associations d'erreurs avec/sans aide préalable, 1 contrôle de la région du tableau). Vérifie l'accès clavier, les marqueurs de page, le maintien de la CSP et le non-réaffichage des mots de passe. Aucun test existant supprimé ni assoupli.
+- `docs/DESIGN_WEB.md` : actualise la charte, les fichiers CSS réels et les conventions responsive/accessibilité.
+- `docs/RECETTE_FONCTIONNELLE_WEB.md` : matrice de vérification graphique à 320/375, 768 et 1440 px, clavier et confidentialité.
+- `docs/JOURNAL_INTEGRATION_WEB.md` : présente entrée, état de la phase 3.3.6 actualisé et historique conservé.
+
+### 12.5. Validation et limites
+
+Compilation des templates Jinja et analyse syntaxique Python/CSS réussies. Une prévisualisation Chromium hors ligne a rendu 11 états de templates à 320, 375, 768 et 1440 px (44 contrôles) avec contexte et champs fictifs ; après correction du débordement de la page admin, aucun débordement horizontal global détecté et lien d'évitement fonctionnel. Les CSS ont été intégrées uniquement dans la copie de prévisualisation hors ligne, les scripts et les icônes externes au document n'y ont pas été exécutés/chargés ; aucun style inline n'a été ajouté dans le projet. Le navigateur de préparation bloque les navigations HTTP locales, et Flask/PyOTP ne sont pas installés. Ce contrôle ne prouve pas le fonctionnement de l'application Flask ni de la CSP réelle, du dialogue JS ou de l'accessibilité complète.
+
+Exécuter `python -m pytest tests/test_ui_harmonization.py -q` (6 cas), puis `python -m pytest tests -q` (504 cas attendus) et effectuer la recette visuelle sur l'application réelle. Aucun changement de services Python, JavaScript, base, secrets, HTTPS/CSRF, RBAC, MFA, modèle IA ou dépendances.

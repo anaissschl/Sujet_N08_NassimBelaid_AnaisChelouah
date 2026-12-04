@@ -14,10 +14,10 @@
     background: currentColor;
 }
 .evaluation-container {
-    --evaluation-heading: #173b75;
-    --evaluation-muted: #526580;
-    --evaluation-blue: #285fd1;
-    --evaluation-blue-deep: #1746b5;
+    --evaluation-heading: var(--color-heading);
+    --evaluation-muted: var(--color-muted);
+    --evaluation-blue: var(--color-primary);
+    --evaluation-blue-deep: var(--color-primary-hover);
     max-width: 800px;
 }
 
@@ -26,7 +26,7 @@
 }
 
 .evaluation-container .page-header h1 {
-    font-size: clamp(1.75rem, 4.4vw, 2.5rem);
+    font-size: clamp(1.75rem, 4vw, 2.25rem);
     line-height: 1.15;
     margin-bottom: 0.75rem;
 }
@@ -40,7 +40,7 @@
 
 .evaluation-card {
     padding: clamp(1.25rem, 4vw, 2rem);
-    box-shadow: 0 4px 18px rgb(23 59 117 / 5%);
+    box-shadow: var(--shadow-card);
 }
 
 .evaluation-container input[type="password"]::-ms-reveal {
@@ -108,10 +108,10 @@
 .evaluation-submit {
     min-height: 50px;
     min-width: 13rem;
-    border: 0;
-    border-radius: var(--radius-md);
+    border: 1px solid var(--color-primary);
+    border-radius: var(--radius-sm);
     color: white;
-    background: linear-gradient(135deg, var(--evaluation-blue), var(--evaluation-blue-deep));
+    background: var(--color-primary);
     transition: box-shadow 160ms ease, filter 160ms ease, transform 160ms ease;
 }
 
