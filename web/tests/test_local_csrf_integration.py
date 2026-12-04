@@ -9,7 +9,7 @@ from cryptography.fernet import Fernet
 
 from app import create_app
 from app.extensions import db
-from app.models import Role, User
+from app.models import User
 from app.modules.auth.services import register_user
 from app.modules.evaluation import routes as evaluation_routes
 from app.modules.mfa import services as mfa_services
@@ -165,12 +165,14 @@ def test_user_forms_csrf_in_both_modes(local_env, monkeypatch):
 
 def test_admin_status_csrf_in_both_modes(local_env):
     app, clock, origin = local_env
-    # Seule la préparation des comptes est directe ; connexion et TOTP réels.
+    # L'ADMIN est créé par la commande officielle, sans promotion directe.
+    result = app.test_cli_runner().invoke(args=["create-admin"], input=(
+        f"local_admin\nlocal_admin@example.com\n{PASSWORD}\n{PASSWORD}\n"
+    ))
+    assert result.exit_code == 0, result.output
+    assert PASSWORD not in result.output
     with app.app_context():
-        admin = register_user("local_admin", "local_admin@example.com", PASSWORD)
-        admin.role = Role.ADMIN.value
         target = register_user("local_target", "local_target@example.com", PASSWORD)
-        db.session.commit()
         target_id = target.id
     client = app.test_client()
     submit(app, client, LOGIN, LOGIN, {
@@ -193,3 +195,85 @@ def test_admin_status_csrf_in_both_modes(local_env):
             assert target.auth_epoch == expected_epoch
     submit(app, client, PROFILE, LOGOUT, {}, 303, LOGIN, origin=origin)
     assert get(client, "/admin/", origin).location == LOGIN
+
+
+def test_complete_workflow_with_provisioned_admin(local_env):
+    """Vrai parcours CLI + inscription publique + MFA + RBAC + révocation."""
+    app, clock, origin = local_env
+    user_email = "complete_user@example.com"
+    admin_email = "complete_admin@example.com"
+    user_client, admin_client = app.test_client(), app.test_client()
+    cookie_name = app.config["SESSION_COOKIE_NAME"]
+    domain = "localhost" if origin.startswith("https:") else "127.0.0.1"
+
+    def post(client, page, path, fields, expected):
+        response = get(client, page, origin)
+        assert response.status_code == 200
+        match = re.search(r'name="csrf_token"[^>]*value="([^"]+)"', response.get_data(as_text=True))
+        assert match is not None
+        result = client.post(path, base_url=origin, data={**fields, "csrf_token": match.group(1)},
+                             headers={"Referer": origin + page} if origin.startswith("https:") else {})
+        assert result.status_code == expected, (path, result.status_code)
+        return result
+
+    def enroll(client, email):
+        assert post(client, LOGIN, LOGIN, {"email": email, "password": PASSWORD}, 303).location == SETUP
+        assert get(client, EVALUATION, origin).status_code == 401
+        assert get(client, "/admin/", origin).status_code == 401
+        assert get(client, PROFILE, origin).status_code == 401
+        assert post(client, SETUP, SETUP, {"action": "generate"}, 303).location == SETUP
+        with app.app_context():
+            account = User.query.filter_by(email=email).one()
+            secret, user_id = decrypt_secret(account.mfa_secret_encrypted), account.id
+        assert post(client, SETUP, SETUP, {"action": "activate", "code": code(secret, clock)}, 303).location == "/"
+        assert get(client, PROFILE, origin).status_code == 200
+        return user_id, secret
+
+    result = app.test_cli_runner().invoke(args=["create-admin"], input=(
+        f"complete_admin\n{admin_email}\n{PASSWORD}\n{PASSWORD}\n"
+    ))
+    assert result.exit_code == 0 and PASSWORD not in result.output
+    assert post(user_client, REGISTER, REGISTER, {"username": "complete_user", "email": user_email,
+                "password": PASSWORD, "confirm_password": PASSWORD, "role": "ADMIN"}, 303).location == LOGIN
+    user_id, user_secret = enroll(user_client, user_email)
+    admin_id, _ = enroll(admin_client, admin_email)
+    with app.app_context():
+        assert db.session.get(User, user_id).role == "USER"
+        assert db.session.get(User, admin_id).role == "ADMIN"
+    assert get(user_client, "/admin/", origin).status_code == 403
+    path = f"/admin/users/{user_id}/status"
+    unchanged = snapshot(app)
+    post(user_client, PROFILE, path, {"is_active": "0"}, 403)
+    assert snapshot(app) == unchanged
+    admin_page = get(admin_client, "/admin/", origin)
+    assert admin_page.status_code == 200
+    assert user_email in admin_page.get_data(as_text=True)
+    assert f'id="account-action-{admin_id}"' not in admin_page.get_data(as_text=True)
+    # Les trois résultats restent des scénarios simulés, jamais des prédictions IA.
+    for scenario, label in (("weak", "Faible"), ("medium", "Moyen"), ("strong", "Fort")):
+        app.config["EVALUATION_MOCK_SCENARIO"] = scenario
+        before = snapshot(app)
+        response = post(user_client, EVALUATION, EVALUATION, {"password": EVALUATED}, 200)
+        html = response.get_data(as_text=True)
+        assert f'class="strength-label strength-{scenario}">{label}<' in html
+        assert EVALUATED not in html
+        assert snapshot(app) == before
+    assert post(admin_client, EVALUATION, EVALUATION, {"password": EVALUATED}, 200).status_code == 200
+    old_cookie = user_client.get_cookie(cookie_name, domain=domain).value
+    for active, epoch in ((False, 1), (True, 2)):
+        value = "1" if active else "0"
+        post(admin_client, path + "/confirm?is_active=" + value, path, {"is_active": value}, 303)
+        with app.app_context():
+            target = db.session.get(User, user_id)
+            assert target.is_active is active and target.auth_epoch == epoch
+        replay = app.test_client()
+        replay.set_cookie(cookie_name, old_cookie, domain=domain)
+        assert get(replay, EVALUATION, origin).location == LOGIN
+    assert get(user_client, PROFILE, origin).location == LOGIN
+    clock[0] += timedelta(seconds=30)
+    assert post(user_client, LOGIN, LOGIN, {"email": user_email, "password": PASSWORD}, 303).location == VERIFY
+    assert post(user_client, VERIFY, VERIFY, {"code": code(user_secret, clock)}, 303).location == "/"
+    assert get(user_client, EVALUATION, origin).status_code == 200
+    for client, private_path in ((user_client, PROFILE), (admin_client, "/admin/")):
+        assert post(client, PROFILE, LOGOUT, {}, 303).location == LOGIN
+        assert get(client, private_path, origin).location == LOGIN

@@ -55,3 +55,8 @@ flowchart TD
 Le vrai service `auth_sessions.py` manque sur la branche. Les actions sont signalées comme indisponibles dans le tableau et les mutations répondent `503`. Une erreur interne d’import ou de transaction entraîne une réponse générique `500`. La validation renvoie `400` pour des critères incorrects, `403` pour une cible interdite et `404` pour un compte inexistant.
 
 Les tests administratifs vérifient l’ordre de la révocation simulée et du commit, ainsi que la relecture persistante après rollback. Le contrat de révocation réelle et ses scénarios concurrents sont décrits dans le [guide d’intégration](GUIDE_INTEGRATION.md).
+
+
+## Création d'un compte ADMIN et recette intégrée (3.3.6)
+
+La commande officielle `python -m flask --app run create-admin` (depuis `web/`, après `init-db`) remplace la promotion manuelle en base pour les nouveaux comptes. Elle crée un compte distinct et exige un mot de passe masqué confirmé. La première connexion impose la configuration MFA ; la création ne fournit aucune session. Aucun changement des permissions ni de la logique de mutation du présent module. Voir [Installation](../INSTALLATION_WEB.md#7-créer-un-administrateur-phase-336) et [Recette fonctionnelle](../RECETTE_FONCTIONNELLE_WEB.md).

@@ -119,4 +119,8 @@ def create_app(test_config=None):
             print("Schema auth_epoch upgraded; existing sessions revoked.")
         print("Database initialized successfully.")
 
+    # Provisionnement administratif hors HTTP, dans le contexte Flask CLI.
+    from .modules.auth.cli import create_admin
+    app.cli.add_command(create_admin)
+
     return app

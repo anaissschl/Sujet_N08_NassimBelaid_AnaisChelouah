@@ -8,7 +8,7 @@ Périmètre : intégration des lots `feat/auth-mfa` (inscription, connexion, MFA
 
 Base de travail : `feat/web-foundation`, commit de fusion `195b278`. Branche de corrections prévue : `feat/web-integration` (à confirmer avec `git branch --show-current`). Les identifiants des nouveaux commits sont à renseigner après leur création ; les intitulés ci-dessous sont ceux proposés pour les corrections.
 
-Aucun changement dans `ai/` durant les phases de correction 3.3.2 à 3.3.5. L'intégration du véritable Random Forest reste réservée à l'étape 04.
+Aucun changement dans `ai/` durant les phases de correction 3.3.2 à 3.3.6. L'intégration du véritable Random Forest reste réservée à l'étape 04.
 
 ## 2. État initial après fusion
 
@@ -31,8 +31,8 @@ Les échecs se répartissaient en 42 différences de comportement HTTP (302 au l
 | 3.3.2 — Harmonisation RBAC et authentification | Validée sur la suite attendue | 463 réussis, 6 échecs résiduels prévus, 469 collectés (70,85 s). |
 | 3.3.3 — Adaptation des six autres tests | Validée | Les six tests corrigés ont réussi, selon le retour local ; suite de référence de 469 cas. |
 | 3.3.4 — Révocation administrative et concurrence | Validée par les tests automatisés | 477 réussis, aucun échec, selon le retour local. Migration de la base de développement et essais manuels à confirmer séparément. |
-| 3.3.5 — HTTP local, HTTPS futur et CSRF | Correctif révisé à valider | 483 cas attendus ; aucun certificat local requis. |
-| 3.3.6 — Validation fonctionnelle complète | À faire | Parcours USER et ADMIN réels, création sécurisée d'un administrateur. |
+| 3.3.5 — HTTP local, HTTPS futur et CSRF | Validée par les tests automatisés | 483 réussis, aucun échec, selon le retour local. |
+| 3.3.6 — Validation fonctionnelle complète | Correctif préparé, à valider | 498 cas attendus ; commande CLI et recette intégrée. |
 | 3.3.7 — Harmonisation des interfaces | À faire | Navigation, design et responsive. |
 | 3.3.8 — Documentation et finalisation | À faire | Synchroniser les contrats, guides et résultats communs. |
 
@@ -369,3 +369,39 @@ Aucun certificat local n'est nécessaire pour le développement universitaire. L
 ### 10.5. Validation attendue et limites
 
 Depuis `web/`, exécuter `.\.venv\Scripts\python.exe -m pytest tests/test_local_csrf_integration.py tests/test_run_local.py -q` (6 cas) puis `.\.venv\Scripts\python.exe -m pytest tests -q` (483 cas attendus). Tester manuellement les parcours USER/ADMIN en HTTP local via `run_local.py --scenario medium`. Aucun certificat local, aucune migration, aucune dépendance nouvelle. Le résultat Pytest réel et le SHA sont à renseigner après validation. Les dépendances Flask/PyOTP ne sont pas disponibles dans l'environnement de préparation : les tests complets ne sont pas attestés. Les tests HTTPS simulés ne vérifient ni TLS ni le navigateur. Le déploiement (certificat reconnu, serveur WSGI, proxy de confiance, redirection HTTPS, stockage de quotas adapté et recette réelle) reste hors périmètre de la phase. Ne jamais exposer le lanceur local ni utiliser de véritables mots de passe en HTTP.
+
+
+**Validation 3.3.5 révisée :** 483 tests réussis, aucun échec, selon le retour utilisateur. SHA, durée, recette HTTPS réelle non communiqués. Le développement reste HTTP local ; TLS futur reste hors périmètre.
+
+## 11. Phase 3.3.6 — Validation fonctionnelle complète et création ADMIN
+
+**Commit proposé :** `feat(auth): add secure admin provisioning and validate integrated workflows`
+**État :** correctif préparé sur la base des 483 tests validés ; SHA et résultats de cette phase à renseigner.
+
+### 11.1. Décision et justification
+
+L'inscription publique force USER et ne doit jamais accepter un rôle provenant du formulaire. Jusqu'ici, un ADMIN de démonstration devait être créé ou promu manuellement dans le shell Flask. La commande `create-admin` fournit une procédure explicite, utilisable par chaque membre sur sa base locale, sans partager de compte, mot de passe ou secret MFA. Elle ne crée qu'un nouveau compte, sans modifier les comptes existants, et ne bypass ni le MFA ni la révocation. L'opérateur autorisé au terminal est la frontière de confiance ; aucun service distant de provisionnement n'est ajouté. La commande ne reçoit pas le mot de passe en argument et exige sa confirmation masquée. HTTP reste limité à la boucle locale, aucune modification de l'IA ou du schéma.
+
+### 11.2. Fichiers applicatifs
+
+- `web/app/modules/auth/services.py` : extrait la logique de création dans `_create_account(..., role=...)`, commune à `register_user` (USER imposé, signature publique inchangée) et `provision_admin` (ADMIN imposé). Pourquoi : éviter une seconde implémentation de normalisation, validation, Argon2id, contraintes d'unicité et rollback. Aucune route HTTP n'appelle `provision_admin`. Les comptes sont actifs, sans secret MFA ni session initiale, `auth_epoch=0` par défaut. Aucun changement du service de connexion.
+- `web/app/modules/auth/cli.py` (créé) : enregistre une commande Click avec contexte Flask. Saisie interactive du nom, de l'email et du mot de passe masqué confirmé, refus du fallback getpass susceptible d'afficher la saisie, erreurs génériques pour les doublons et la persistance/Argon2id, code de sortie non nul en cas d'échec. Pourquoi : remplacer les manipulations SQL ad hoc par un provisionnement réutilisable et contrôlé. Pas de promotion, de compte automatique ni de mot de passe par défaut. Le terminal doit être interactif et autorisé.
+- `web/app/__init__.py` : enregistre `create_admin` avec `app.cli.add_command`. Pourquoi : rendre la commande disponible depuis `flask --app run` sans créer d'endpoint HTTP. Le `init-db` et la migration précédente sont conservés.
+
+### 11.3. Tests
+
+- `web/tests/test_create_admin.py` (créé) : 13 cas. Succès avec normalisation, Argon2id et espaces significatifs, MFA non configuré et absence de session ; 6 entrées invalides ; confirmation différente ; doublons nom/email sans promotion ni écrasement et rollback permettant une création ultérieure ; erreur injectée après flush et rollback réel ; absence de route/argument mot de passe ; refus de la saisie non masquée. Les tests Click utilisent des entrées synthétiques, pas un véritable terminal.
+- `web/tests/test_local_csrf_integration.py` : les 2 cas ADMIN existants (HTTP/HTTPS simulé) créent désormais l'ADMIN via CLI au lieu de promouvoir un USER en base. Toutes leurs assertions CSRF et transactionnelles sont conservées. Ajout d'un parcours complet paramétré pour les deux modes (2 nouveaux cas) : inscription USER avec tentative de rôle ADMIN, création CLI ADMIN, première connexion et enrôlement MFA réels, refus d'accès partiel et USER vers admin, trois résultats simulés, absence de modification de la base pendant les évaluations, désactivation/réactivation, rejet des anciens cookies, nouvelle connexion et déconnexion des deux rôles. Horloge TOTP contrôlée, pas d'identité simulée ni de serveur TLS.
+
+### 11.4. Documents
+
+- `docs/CONTRATS_WEB.md` : fixe la frontière CLI/HTTP et les garanties du provisionnement ; aucune modification du RBAC.
+- `docs/INSTALLATION_WEB.md` : procédure `init-db`, `create-admin`, lancement HTTP et première connexion MFA.
+- `docs/evaluation-rbac/ADMINISTRATION.md` : indique au binôme la nouvelle commande et renvoie à la recette.
+- `web/README.md` : ajoute la commande facultative aux instructions et les liens de recette.
+- `docs/RECETTE_FONCTIONNELLE_WEB.md` (créé) : 14 scénarios manuels, attendu et état à renseigner ; commandes de tests et limites. Aucune validation manuelle supposée.
+- `docs/JOURNAL_INTEGRATION_WEB.md` : historique préservé, résultat 483 confirmé et présente entrée par fichier.
+
+### 11.5. Validation et limites
+
+483 + 13 + 2 = 498 tests attendus. Exécuter depuis `web/` `python -m pytest tests/test_create_admin.py tests/test_local_csrf_integration.py -q` puis la suite complète et `python -m pip check`. Les dépendances Flask/PyOTP manquent dans l'environnement de préparation ; la compilation et les vérifications statiques ne constituent pas une exécution des tests. La validation manuelle reste à renseigner dans la recette. Ne pas créer un second ADMIN si un compte existant suffit. Pas de mécanisme de récupération MFA, pas de déploiement TLS ni de modification du modèle Random Forest. Les commandes sont prévues pour la base déjà migrée à 3.3.4 (ou initialisée sur une nouvelle installation). Les phases graphiques et d'harmonisation globale des anciens documents restent à venir.

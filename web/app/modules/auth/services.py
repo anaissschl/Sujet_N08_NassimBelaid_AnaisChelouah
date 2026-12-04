@@ -30,7 +30,17 @@ def register_user(
     email: str,
     password: str,
 ) -> User:
-    """Créer un compte utilisateur standard."""
+    """Inscription publique : aucun argument de rôle n'est accepté."""
+    return _create_account(username, email, password, role=Role.USER)
+
+
+def provision_admin(username: str, email: str, password: str) -> User:
+    """Création réservée à la commande CLI locale ; jamais appelée par HTTP."""
+    return _create_account(username, email, password, role=Role.ADMIN)
+
+
+def _create_account(username: str, email: str, password: str, *, role: Role) -> User:
+    """Partager validation, hachage et transaction sans exposer le rôle à HTTP."""
 
     # 1. Validation des types
     if not all(
@@ -84,7 +94,7 @@ def register_user(
         username=username,
         email=email,
         password_hash=password_hash,
-        role=Role.USER.value,
+        role=role.value,
         is_active=True,
         mfa_enabled=False,
         mfa_secret_encrypted=None,

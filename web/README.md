@@ -30,6 +30,8 @@ Si `web/.env` n'existe pas, le créer avec des clés locales uniques : voir [Ins
 cd web
 python -m flask --app run init-db
 python -m pytest tests -q
+# Facultatif si aucun compte ADMIN n'existe encore :
+python -m flask --app run create-admin
 python run_local.py --scenario medium
 ```
 
@@ -61,3 +63,8 @@ Les documents décrivent le socle construit au fil des phases 3.0.1 à 3.0.10. L
 ## Mode local et déploiement
 
 `run_local.py` est le lanceur de développement HTTP limité à 127.0.0.1. Il ne modifie ni `.env` ni la base. Sans `--scenario`, l'évaluation simulée est désactivée. Le CSRF reste actif. Pour un futur déploiement HTTPS, utiliser le point d'entrée WSGI `run:app`, un certificat valide et des cookies Secure ; voir [Installation](../docs/INSTALLATION_WEB.md#6-deux-modes-distincts-phase-335). Ne pas déployer le lanceur local.
+
+
+## Administration et recette intégrée
+
+`python -m flask --app run create-admin` crée un nouvel ADMIN dans le terminal (saisie masquée, pas de promotion d'un compte existant). La première connexion impose le MFA. Voir [Installation](../docs/INSTALLATION_WEB.md#7-créer-un-administrateur-phase-336) et [Recette fonctionnelle](../docs/RECETTE_FONCTIONNELLE_WEB.md). Si un ADMIN existe déjà, il reste utilisable et la commande n'est pas obligatoire.

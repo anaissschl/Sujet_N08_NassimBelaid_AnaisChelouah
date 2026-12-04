@@ -24,7 +24,7 @@ Phase 3.0.9 · Étape 03
 | GET | `/admin/` | `admin.index` |
 | POST | `/admin/users/<int:user_id>/status` | `admin.set_active` |
 
-Utiliser `url_for`, les formulaires POST avec jeton CSRF et des redirections après les mutations persistantes. Le statut d'un compte est explicitement fourni par le formulaire (`is_active`, valeur `0` ou `1`, validation serveur). Refuser toute modification d'un compte ADMIN via cette route. Ne pas accepter de rôle à l'inscription publique. La création du premier ADMIN est une opération locale contrôlée.
+Utiliser `url_for`, les formulaires POST avec jeton CSRF et des redirections après les mutations persistantes. Le statut d'un compte est explicitement fourni par le formulaire (`is_active`, valeur `0` ou `1`, validation serveur). Refuser toute modification d'un compte ADMIN via cette route. Ne pas accepter de rôle à l'inscription publique. La création des comptes ADMIN est une opération locale contrôlée via `flask --app run create-admin`, réservée aux personnes autorisées à accéder au terminal et à la base. Aucun endpoint HTTP ni argument de rôle à l’inscription ; aucun compte existant n’est promu. La commande partage la validation et le hachage Argon2id de l’inscription, exige la confirmation masquée du mot de passe et crée un compte actif sans MFA configuré ni session. La connexion complète et le MFA restent obligatoires.
 
 ## Identité et sessions
 

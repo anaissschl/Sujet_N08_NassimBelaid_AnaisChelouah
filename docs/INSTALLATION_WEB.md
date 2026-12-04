@@ -91,3 +91,21 @@ Retour à la racine : `cd ..`. Ne pas commiter `.env`, `.venv` ni la base SQLite
 **Déploiement futur :** ne pas utiliser `run_local.py` ni le serveur intégré. Prévoir un serveur WSGI et un frontal TLS avec certificat valide et redirection HTTP vers HTTPS au frontal ; configurer `SESSION_COOKIE_SECURE=1`, `SECULOG_ENV=production`, `EVALUATION_MOCK_ENABLED=false` et un stockage des quotas partagé si plusieurs processus. Faire reconnaître le schéma HTTPS à Flask uniquement via une configuration de proxy de confiance appropriée, sans accepter arbitrairement les en-têtes transférés des clients. Le point d'entrée WSGI reste `run:app` depuis `web/`. Aucun déploiement ou proxy n'est configuré par ce correctif. CSRF actif dans les deux modes, référent strict en HTTPS ; `no-referrer` en HTTP et `same-origin` en HTTPS, HSTS seulement en HTTPS.
 
 Les tests Flask exercent les deux schémas sans certificat ni serveur TLS. Avant publication, une recette réelle navigateur/HTTPS est obligatoire.
+
+
+## 7. Créer un administrateur (phase 3.3.6)
+
+Depuis `web/`, dans un terminal interactif autorisé, de préférence serveur local arrêté :
+
+```powershell
+.\.venv\Scripts\python.exe -m flask --app run init-db
+.\.venv\Scripts\python.exe -m flask --app run create-admin
+```
+
+Saisir un nom inédit (3 à 80 caractères ASCII parmi lettres, chiffres, `_`, `-`, `.`), une adresse email inédite et un mot de passe de 12 à 128 caractères, non composé uniquement d'espaces, puis sa confirmation. Les identifiants sont normalisés, les espaces du mot de passe sont conservés. La saisie du mot de passe est masquée ; ne jamais l'ajouter aux arguments de commande, à `.env`, aux scripts ou à Git. Si la saisie masquée est indisponible, utiliser un vrai terminal PowerShell. En cas de doublon, la commande refuse sans modifier le compte existant ; il n'est pas nécessaire de recréer un ADMIN déjà fonctionnel.
+
+```powershell
+.\.venv\Scripts\python.exe run_local.py --scenario medium
+```
+
+Ouvrir http://127.0.0.1:5001/auth/login, saisir les identifiants puis configurer le MFA avec l'application d'authentification. Le lien Administration n'apparaît qu'après validation TOTP. Aucun mot de passe, compte ou secret MFA par défaut. La commande suppose que l'opérateur dispose d'un accès légitime au terminal et à la base ; elle ne doit pas être exposée via une route web. Elle utilise la même base que `run.py`, sans migration supplémentaire après 3.3.4.
