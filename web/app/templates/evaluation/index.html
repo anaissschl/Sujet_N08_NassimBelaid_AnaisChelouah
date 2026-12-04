@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% from "components/forms.html" import render_field %}
+{% from "evaluation/_result.html" import render_result %}
+{% from "evaluation/_recommendations.html" import render_recommendations %}
+
+{% block title %}Évaluation de mot de passe — SécuLog{% endblock %}
+
+{% block styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/evaluation.css') }}">
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/evaluation.js') }}" defer></script>
+{% endblock %}
+
+{% block content %}
+<section class="evaluation-container" aria-labelledby="evaluation-title">
+    <header class="page-header">
+        <h1 id="evaluation-title">Évaluation de mot de passe</h1>
+        <p>Estimez la robustesse d’un mot de passe et découvrez comment l’améliorer.</p>
+    </header>
+
+    <div class="app-card evaluation-card">
+        {% if service_error %}
+            <div class="alert alert-danger" role="alert">{{ service_error }}</div>
+        {% elif not simulated and evaluation_result is none %}
+            <div class="alert alert-secondary" role="status">Le service d’évaluation est actuellement indisponible.</div>
+        {% endif %}
+
+        <form method="post" action="{{ url_for('evaluation.index') }}" autocomplete="off" data-evaluation-form>
+            {{ form.hidden_tag() }}
+            {{ render_field(form.password, autocomplete="off", reveal=true) }}
+            <p id="password-help" class="visually-hidden">{{ max_password_length }} caractères au maximum.</p>
+
+            <div class="evaluation-actions">
+                <p class="evaluation-privacy">
+                    <svg class="evaluation-icon" aria-hidden="true" focusable="false">
+                        <use href="{{ url_for('static', filename='images/evaluation-icons.svg') }}#lock"></use>
+                    </svg>
+                    <span>Les mots de passe soumis ne sont ni enregistrés ni journalisés.</span>
+                </p>
+                <button type="submit" class="btn evaluation-submit" data-evaluation-submit>
+                    <span data-evaluation-label>{{ form.submit.label.text }}</span>
+                    <span data-evaluation-loading hidden>
+                        <span class="evaluation-spinner" aria-hidden="true"></span>
+                        Évaluation en cours…
+                    </span>
+                </button>
+            </div>
+        </form>
+    </div>
+
+    {% if strength_display is not none %}
+        <section class="app-card evaluation-card evaluation-result"
+                 aria-labelledby="evaluation-result-title" data-evaluation-result>
+            {{ render_result(strength_display) }}
+            {{ render_recommendations(evaluation_result.recommendations) }}
+        </section>
+    {% endif %}
+
+    {% if simulated %}
+        <p class="evaluation-preview-note">Aperçu de test — aucune analyse réelle du mot de passe.</p>
+    {% endif %}
+</section>
+{% endblock %}

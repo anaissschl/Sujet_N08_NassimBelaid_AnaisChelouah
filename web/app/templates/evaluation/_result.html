@@ -1,0 +1,25 @@
+{% macro render_result(strength_display) %}
+{% set label, tone, active_segments = strength_display %}
+<h2 id="evaluation-result-title" tabindex="-1">Résultat de l’évaluation</h2>
+
+<div class="evaluation-strength {{ tone }}">
+    <div class="evaluation-strength-label">
+        <span class="evaluation-shield">
+            <svg class="evaluation-icon" aria-hidden="true" focusable="false">
+                <use href="{{ url_for('static', filename='images/evaluation-icons.svg') }}#shield"></use>
+            </svg>
+        </span>
+        <div>
+            <p>Niveau de robustesse</p>
+            <strong class="strength-label {{ tone }}">{{ label }}</strong>
+        </div>
+    </div>
+    <div class="strength-meter" aria-hidden="true">
+        {% for position in range(1, 4) %}
+            <span class="strength-segment{% if position <= active_segments %} strength-segment-active {{ tone }}{% endif %}"></span>
+        {% endfor %}
+    </div>
+
+</div>
+<p class="evaluation-result-note">Une estimation de robustesse ne garantit pas la sécurité du mot de passe.</p>
+{% endmacro %}
