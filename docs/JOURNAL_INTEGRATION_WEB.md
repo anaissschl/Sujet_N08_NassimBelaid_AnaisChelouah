@@ -1,0 +1,261 @@
+# SécuLog — Journal d’intégration web
+
+## 1. Objectif du document
+
+Ce journal permet aux deux membres du binôme de suivre les modifications réalisées pendant l'intégration de l'étape 03. Il explique, pour chaque commit, les fichiers concernés, ce qui a changé, pourquoi cela était nécessaire et les garanties de sécurité conservées. Il doit être complété au fil des phases, sans effacer l'historique des décisions.
+
+Périmètre : intégration des lots `feat/auth-mfa` (inscription, connexion, MFA, sessions, profil, déconnexion) et `feat/evaluation-rbac` (évaluation simulée, permissions, administration, confidentialité).
+
+Base de travail : `feat/web-foundation`, commit de fusion `195b278`. Branche de corrections prévue : `feat/web-integration` (à confirmer avec `git branch --show-current`). Les identifiants des nouveaux commits sont à renseigner après leur création ; les intitulés ci-dessous sont ceux proposés pour les corrections.
+
+Aucun changement dans `ai/` durant ces deux premières phases de correction. L'intégration du véritable Random Forest reste réservée à l'étape 04.
+
+## 2. État initial après fusion
+
+| Commit | Description |
+|---|---|
+| `499755a` | Dernier commit auth/MFA communiqué : tests d'intégration et de sécurité. |
+| `3cee012` | Documentation du lot évaluation, RBAC, administration et confidentialité. |
+| `b6bcf55` | Fusion du lot évaluation/RBAC dans `feat/web-foundation`. |
+| `195b278` | Fusion du lot auth/MFA dans `feat/web-foundation`, sans conflit Git signalé. |
+
+Les 463 tests initiaux ont été collectés : **415 réussis, 48 échoués** (72,21 s). Les deux lots étaient présents, mais une partie des tests du lot évaluation/RBAC reposait encore sur le comportement de l'application avant l'arrivée de l'authentification réelle.
+
+Les échecs se répartissaient en 42 différences de comportement HTTP (302 au lieu de 401) et 6 autres échecs : deux sur les imports du service de sessions, un sur le nombre de requêtes SQL, un sur les scripts locaux, un sur le schéma de la base et un sur le CSRF dans la navigation.
+
+### Suivi des phases
+
+| Phase | État | Résultats / remarques |
+|---|---|---|
+| 3.3.1 — Audit du code fusionné | Terminé | Analyse statique ; aucun fichier applicatif modifié. |
+| 3.3.2 — Harmonisation RBAC et authentification | Validée sur la suite attendue | 463 réussis, 6 échecs résiduels prévus, 469 collectés (70,85 s). |
+| 3.3.3 — Adaptation des six autres tests | Correctif préparé, validation à confirmer | Objectif : 469 réussis, aucun échec. |
+| 3.3.4 — Révocation administrative et concurrence | À faire | Vérification réelle de la désactivation, réactivation et des courses concurrentes. |
+| 3.3.5 — HTTPS et CSRF | À faire | Résoudre le conflit de politique Referer en conservant CSRF strict. |
+| 3.3.6 — Validation fonctionnelle complète | À faire | Parcours USER et ADMIN réels, création sécurisée d'un administrateur. |
+| 3.3.7 — Harmonisation des interfaces | À faire | Navigation, design et responsive. |
+| 3.3.8 — Documentation et finalisation | À faire | Synchroniser les contrats, guides et résultats communs. |
+
+## 3. Phase 3.3.1 — Audit du code fusionné
+
+**Commit :** aucun commit applicatif nécessaire (audit sans modification).
+
+L'audit de l'archive `SecuLog-integration.zip` a permis de repérer les incompatibilités entre les deux lots et de définir les phases de correction. Le contrat `revoke_user_sessions(user_id)` du lot auth/MFA est compatible avec l'appel prévu par le module administratif : même transaction `db.session`, commit sous la responsabilité du service administratif.
+
+Points à vérifier ultérieurement : création tardive d'une session partielle lors d'une désactivation concurrente, révocation durable après réactivation, HTTPS/CSRF, cohérence de la navigation et confidentialité des mots de passe évalués. L'audit ne constitue pas une preuve d'exécution ni une garantie de sécurité exhaustive.
+
+## 4. Phase 3.3.2 — Harmonisation RBAC et authentification
+
+**Commit proposé :** `fix(rbac): harmonize authentication and access control`  
+**SHA :** à renseigner depuis Git.  
+**Correctif :** `seculog-phase-3.3.2-rbac.patch` (ou ZIP équivalent).  
+**Périmètre :** 11 fichiers modifiés, dont 3 fichiers applicatifs, 7 fichiers de tests et 1 document. Six cas de test supplémentaires.
+
+### 4.1. Pourquoi cette correction ?
+
+Avant la fusion, les décorateurs RBAC déléguaient les refus d'identité à Flask-Login, qui répondait par 401. Le lot auth/MFA configure une page de connexion, ce qui déclenchait désormais une redirection 302, y compris pour des POST. Le comportement par défaut pouvait également inclure la destination demandée dans `next` et ajouter un message flash dans la session.
+
+Il fallait harmoniser les réponses HTTP sans supprimer les décorateurs du binôme, sans affaiblir le contrôle MFA et sans recopier de paramètres potentiellement sensibles dans une redirection.
+
+### 4.2. Contrat commun retenu
+
+| État | GET / HEAD privé | POST privé avec CSRF valide |
+|---|---|---|
+| Identité anonyme, expirée, révoquée ou rejetée | 302 vers `/auth/login` uniquement | 401 |
+| Marqueur MFA partiel encore présent | 401 | 401 |
+| USER sur une route réservée ADMIN | 403 | 403 |
+| Rôle inconnu | 403 | 403 |
+| Identité complète et autorisée | Traitement normal | Traitement normal |
+
+Une identité incohérente (marqueurs partiels et identité complète) peut être nettoyée avant le RBAC et suivre ensuite la règle anonyme. Une session partielle expirée dont les marqueurs restent présents est refusée en 401 jusqu'au nettoyage par le parcours de connexion. Les protections CSRF, taille et quota peuvent intercepter une requête avant le RBAC (400, 413 ou 429 notamment).
+
+### 4.3. Détail des fichiers applicatifs
+
+#### `web/app/modules/auth/__init__.py`
+
+- **Modification :** ajout de `authentication_required_response()` et enregistrement via `login_manager.unauthorized_handler()` dans `configure_login_view()`. GET/HEAD redirige vers `url_for('auth.login')`, les autres méthodes reçoivent 401.
+- **Pourquoi :** centraliser le comportement des refus et conserver les appels existants à `login_manager.unauthorized()` dans les décorateurs RBAC.
+- **Garantie :** aucun paramètre `next` recopié, aucun flash ajouté par ce gestionnaire, aucun traitement de la vue privée refusée. Cela ne garantit pas qu'une valeur volontairement placée dans un GET soit absente des journaux d'accès du serveur ou d'un proxy.
+
+#### `web/app/security/permissions.py`
+
+- **Modification :** import de `PENDING_KEYS` depuis `auth_sessions.py`, remplacement du contrôle des deux anciens marqueurs par `any(key in session for key in PENDING_KEYS)`. La documentation du décorateur décrit le nouveau comportement de Flask-Login.
+- **Pourquoi :** partager la même définition d'une authentification partielle : `pending_user_id`, `pending_auth_at`, `pending_session_token`.
+- **Garantie :** un seul marqueur suffit au refus ; les fonctions `_authentication_failure()`, `authenticated_required`, `admin_required` et `navigation_permissions()` et leurs contrôles de rôle et d'activité sont conservés.
+
+#### `web/app/modules/auth/routes.py`
+
+- **Modification :** le profil utilise `@authenticated_required` à la place de `@login_required` ; adaptation des imports.
+- **Pourquoi :** appliquer la même politique RBAC au profil, à l'évaluation et à l'administration.
+- **Garantie :** la vérification supplémentaire de la session serveur dans `profile()` est conservée, ainsi que l'identité issue de `current_user`. Aucun changement au service d'inscription, de connexion ou de déconnexion dans ce correctif.
+
+### 4.4. Détail des fichiers de tests
+
+| Fichier (dans `web/tests/`) | Modification | Pourquoi et garantie conservée |
+|---|---|---|
+| `test_admin.py` | Adaptation des refus GET à 302 pour les identités anonymes, désactivées ou nettoyées ; contrôle exact de `Location`. | Préserver le refus d'accès à l'administration, l'absence de contenu administratif et `no-store`. Le refus USER en 403 demeure. |
+| `test_admin_status.py` | Distingue le GET de confirmation (302 pour les identités rejetées) du POST de mutation (401). | Vérifie que l'accès direct est refusé et qu'aucun changement de statut ni appel de révocation n'a lieu en cas de refus. |
+| `test_auth_integration.py` | `assert_private_denied()` distingue état anonyme et session partielle réelle ; contrôle des accès à l'évaluation et à l'administration pendant l'enrôlement. | Vérifier la vraie connexion avec MFA : aucune page privée accessible avant validation du second facteur. Contrôle également l'absence de redirection lors du refus MFA. |
+| `test_evaluation_routes.py` | GET refusé avec redirection exacte, même en présence d'un paramètre synthétique dans l'URL ; POST refusé en 401 sans `Location`. | Ne pas transmettre les marqueurs sensibles dans la réponse ou la redirection et ne jamais appeler le service d'évaluation en cas de refus. |
+| `test_navigation.py` | Adapte les attentes 302/401 aux états réels de session et vérifie la destination des redirections. | Les liens protégés restent absents pour une identité refusée ; la saisie directe d'une URL ne contourne pas le contrôle. |
+| `test_profile.py` | Une session partielle réelle reçoit 401 sans `Location` sur le profil. | L'accès au profil reste interdit tant que le MFA n'est pas terminé. Le parcours de vérification MFA reste accessible. |
+| `test_rbac.py` | Ajout d'un helper `assert_login_redirect()` ; cas du jeton MFA isolé ; test de confidentialité de la redirection avec paramètres synthétiques ; vérifications de l'absence de `Location` pour les POST refusés. | Conserver le refus des identités non autorisées, la non-exécution des vues protégées, les contrôles de rôle et l'absence de flash ou de destination externe lors des refus testés. |
+
+L'augmentation de six cas provient notamment de la paramétrisation du nouveau marqueur MFA et du test de redirection. Aucun test n'a été désactivé dans ce correctif.
+
+### 4.5. Documentation
+
+#### `docs/CONTRATS_WEB.md`
+
+- **Modification :** remplace l'ancienne règle générale de refus par la politique GET/HEAD, POST, MFA partielle et rôles décrite ci-dessus.
+- **Pourquoi :** éviter que les deux lots interprètent différemment les mêmes états d'authentification.
+- **À compléter :** le reste du document sera synchronisé lors de la finalisation (notamment les garanties de révocation administrative réelle).
+
+### 4.6. Résultat de validation
+
+Commande lancée depuis `web/` :
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests -q
+```
+
+Résultat communiqué après application :
+
+```text
+6 failed, 463 passed in 70.85s (0:01:10)
+```
+
+Les 42 échecs liés à l'ancien comportement HTTP sont résolus ; six échecs résiduels attendus sont à traiter dans la phase suivante. Il ne s'agit pas encore d'une validation complète de l'application fusionnée. Les essais manuels et HTTPS réels ne sont pas attestés par ce résultat.
+
+## 5. Phase 3.3.3 — Adaptation des six autres tests
+
+**Commit proposé :** `test(web): adapt remaining tests to integrated authentication`  
+**SHA :** à renseigner depuis Git.  
+**Correctif :** `seculog-phase-3.3.3-tests.patch` (ou ZIP équivalent).  
+**Périmètre :** quatre fichiers de tests modifiés ; aucun changement du code de production, des modèles ou des templates ; aucun nouveau cas ajouté, aucun test supprimé.
+
+### 5.1. Pourquoi cette correction ?
+
+Les six échecs restants concernent des hypothèses valables avant la fusion : absence du service de sessions, présence d'une seule table, absence du formulaire de déconnexion, nombre de requêtes et scripts chargés. Il faut actualiser ces hypothèses sans supprimer les contrôles de sécurité initiaux.
+
+### 5.2. `web/tests/test_admin.py` — deux corrections
+
+**`test_admin_get_selects_only_public_listing_fields`**
+
+- **Modification :** quatre SELECT attendus et classés : lecture de session serveur, lecture de l'identité ADMIN, deux lectures de consultation (statistiques et projection des comptes USER). Le test vérifie les prédicats du contrôle de session, dont le jeton haché, le propriétaire, la non-révocation, l'activité et le MFA.
+- **Pourquoi :** le nouveau chargeur d'identité effectue une lecture SQL supplémentaire afin de vérifier la session serveur. Une simple attente de trois requêtes n'est plus valide.
+- **Garantie :** les deux requêtes de consultation restent filtrées sur USER et excluent `password_hash`, `mfa_secret_encrypted`, `mfa_last_used_step` et `token_hash`. Les assertions HTML existantes sont préservées.
+
+**`test_admin_page_keeps_security_headers_and_uses_local_assets`**
+
+- **Modification :** attend maintenant `main.js` et `admin.js` dans les scripts ; vérifie que le second est accessible en HTTP 200.
+- **Pourquoi :** le service de révocation existe après fusion ; l'interface d'administration charge donc le script local lié aux actions de changement de statut.
+- **Garantie :** les ressources restent locales ; les contrôles CSP, absence de scripts/styles inline et d'attributs événementiels inline sont conservés.
+
+### 5.3. `web/tests/test_admin_status.py` — deux corrections
+
+**`test_absent_sessions_module_blocks_mutations`** et **`test_internal_import_error_is_not_treated_as_missing_module`**.
+
+- **Modification :** suppression de l'usage de `sys.modules` pour rendre globalement indisponible `auth_sessions`. Ajout de `simulate_admin_revoker_import_failure()` : l'interception de l'import cible uniquement `revoke_user_sessions` demandé depuis le dictionnaire de globals du module administratif, avec le chemin relatif correspondant. Deux erreurs synthétiques distinctes sont conservées. Le premier test vérifie explicitement que la liste administrative reste accessible en 200.
+- **Pourquoi :** Flask-Login et MFA dépendent aussi du module `auth_sessions`. Une panne simulée à l'échelle de l'application empêche l'authentification avant d'atteindre le code administratif que l'on cherche à tester.
+- **Garantie :** le vrai garde d'import du service administratif reste exercé ; indisponibilité du module = 503, erreur de dépendance interne = 500 générique ; les assertions d'absence de mutation restent en place. Ce test simule une panne du raccordement administratif, pas la disparition globale du module de sessions, qui est désormais une dépendance essentielle.
+
+### 5.4. `web/tests/test_evaluation_privacy.py` — une correction
+
+**`test_evaluations_leave_database_sessions_and_files_unchanged`**.
+
+- **Modification :** l'ensemble des tables attendu devient `{'users', 'auth_sessions'}` au lieu de `['users']`.
+- **Pourquoi :** notre modèle de sessions persistantes ajoute légitimement la table `auth_sessions`.
+- **Garantie :** la comparaison du dump SQLite complet avant/après les trois évaluations est conservée, ainsi que la surveillance SQL (lectures uniquement), la comparaison du cookie, l'absence de fichiers résiduels et les contrôles de fuite de la saisie dans les réponses, sessions et journaux capturés. La présence de la nouvelle table ne permet aucune persistance des mots de passe évalués.
+
+### 5.5. `web/tests/test_navigation.py` — une correction
+
+**`test_navigation_uses_local_resources_and_keeps_security_headers`**.
+
+- **Modification :** le parseur HTML `PageNavigation` recense les formulaires et champs CSRF dans `nav`. Le test exige exactement un formulaire POST vers `/auth/logout`, contenant un unique champ CSRF caché. Le jeton rendu est validé par `validate_csrf()` dans un contexte de requête utilisant la graine de la session du client de test. Le test vérifie aussi que la graine brute et le jeton de session authentifiée ne figurent pas dans le HTML.
+- **Pourquoi :** le formulaire de déconnexion a besoin d'un jeton CSRF. L'ancienne interdiction globale du nom `csrf_token` dans la navigation est incompatible avec une déconnexion POST protégée.
+- **Garantie :** seul le champ CSRF légitime est autorisé dans ce formulaire ; les contrôles d'absence de secrets MFA, hashes et marqueurs d'identité restent présents et sont renforcés. Les en-têtes de sécurité sont toujours vérifiés.
+
+### 5.6. Résultat de validation
+
+**À confirmer sur l'environnement local.** Résultat attendu :
+
+```text
+469 passed
+```
+
+Commandes depuis `web/` :
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests/test_admin.py tests/test_admin_status.py tests/test_evaluation_privacy.py tests/test_navigation.py -q
+.\.venv\Scripts\python.exe -m pytest tests -q
+```
+
+- Résultat réel : à renseigner.
+- Durée : à renseigner.
+- Échecs éventuels et corrections supplémentaires : à renseigner.
+
+La politique `Referrer-Policy: no-referrer` n'a pas été modifiée pendant ces deux phases. Sa correction est prévue en 3.3.5. Les deux correctifs ont été préparés et contrôlés statiquement ; le journal ne revendique pas une exécution indépendante de Flask/Pytest sur l'environnement de préparation.
+
+## 6. Décisions communes et points encore ouverts
+
+| Sujet | Décision / état |
+|---|---|
+| Architecture RBAC | Conserver les décorateurs et la navigation du lot évaluation/RBAC ; les alimenter avec l'identité auth/MFA réelle. |
+| Authentification | MFA obligatoire avant accès privé ; sessions serveur hachées, expirables et révocables. |
+| Révocation administrative | Même transaction que le changement de statut ; aucune validation définitive de la concurrence à ce stade. |
+| HTTPS et CSRF | Proposer `Referrer-Policy: same-origin` et conserver `WTF_CSRF_SSL_STRICT` ; tests réels à réaliser. |
+| Confidentialité | Aucun stockage, hachage pour stockage, journal applicatif ou réaffichage de la valeur évaluée. Les limites navigateur/proxy restent à examiner. |
+| IA | Conserver le simulateur pour l'étape 03 ; ne pas modifier le modèle, ni intégrer zxcvbn en production. |
+
+## 7. Modèle à compléter pour chaque prochain commit
+
+Copier ce modèle à la suite des entrées existantes pour les phases 3.3.4 et suivantes (ou pour un commit supplémentaire de correction). Mettre aussi à jour le tableau de suivi en début de document.
+
+```markdown
+## Phase X — Intitulé
+
+**Commit :** `type(scope): description`
+**SHA :** à renseigner
+**État :** préparé / appliqué / validé
+**Périmètre :** fichiers concernés
+
+### Pourquoi ce commit ?
+Problème constaté, contexte et objectif.
+
+### Détail des fichiers
+
+#### `chemin/du/fichier.py` — créé / modifié / supprimé
+- Avant : comportement initial.
+- Modification : fonctions, règles ou assertions effectivement changées.
+- Pourquoi : raison technique ou métier.
+- Impact : autres modules concernés, compatibilité et garanties de sécurité.
+
+(Répéter pour chaque fichier.)
+
+### Décisions et limites
+Choix effectués, points à discuter avec le binôme et risques restant à vérifier.
+
+### Validation
+- Commandes exécutées : …
+- Résultat réel : … réussis, … échoués, … ignorés.
+- Tests manuels effectués : …
+- Vérifications restantes : …
+```
+
+Pour retrouver les références réelles et les fichiers d'un commit :
+
+```powershell
+git log --oneline -10
+git show --stat <SHA>
+git show <SHA> -- <chemin-du-fichier>
+```
+
+## 8. Sources de ce journal
+
+- Archive du projet fusionné `SecuLog-integration.zip`, base communiquée `195b278`.
+- Diffs complets `seculog-phase-3.3.2-rbac.patch` et `seculog-phase-3.3.3-tests.patch` : inventaire et explications des modifications.
+- Sorties Git et Pytest communiquées par le binôme en charge de l'intégration.
+- Contrats et documents du lot évaluation/RBAC dans `docs/evaluation-rbac/`.
+
+Les SHA des commits de correction et le résultat réel de la phase 3.3.3 n'ont pas encore été communiqués. Ils ne sont donc pas inventés dans ce journal.
