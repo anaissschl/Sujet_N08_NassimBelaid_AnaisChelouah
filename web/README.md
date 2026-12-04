@@ -30,10 +30,10 @@ Si `web/.env` n'existe pas, le créer avec des clés locales uniques : voir [Ins
 cd web
 python -m flask --app run init-db
 python -m pytest tests -q
-python run.py
+python run_local.py --scenario medium
 ```
 
-Ouvrir http://127.0.0.1:5000. Le serveur Flask intégré est réservé au développement local.
+Ouvrir http://127.0.0.1:5001. Le serveur Flask intégré est réservé au développement local.
 
 ## Documentation
 
@@ -57,3 +57,7 @@ Ouvrir http://127.0.0.1:5000. Le serveur Flask intégré est réservé au dével
 - Aucun secret, base locale, environnement virtuel ou donnée de test réelle dans Git.
 
 Les documents décrivent le socle construit au fil des phases 3.0.1 à 3.0.10. Le dernier résultat communiqué est `30 passed, 1 warning` ; après renommage de la fonction auxiliaire `test_config`, 29 tests sans cet avertissement sont attendus. La dernière version du code web n'a pas été fournie pour une inspection indépendante.
+
+## Mode local et déploiement
+
+`run_local.py` est le lanceur de développement HTTP limité à 127.0.0.1. Il ne modifie ni `.env` ni la base. Sans `--scenario`, l'évaluation simulée est désactivée. Le CSRF reste actif. Pour un futur déploiement HTTPS, utiliser le point d'entrée WSGI `run:app`, un certificat valide et des cookies Secure ; voir [Installation](../docs/INSTALLATION_WEB.md#6-deux-modes-distincts-phase-335). Ne pas déployer le lanceur local.

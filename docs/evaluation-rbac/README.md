@@ -61,10 +61,10 @@ Pour le **lancement normal en développement**, créer les clés locales selon l
 ```powershell
 Set-Location web
 .\.venv\Scripts\python.exe -m flask --app run init-db
-.\.venv\Scripts\python.exe run.py
+.\.venv\Scripts\python.exe run_local.py --scenario medium
 ```
 
-Le serveur de développement écoute par défaut sur `http://127.0.0.1:5000`. L’accueil fonctionne sur cette branche. Les parcours privés nécessitent l’identité du lot auth/MFA une fois intégré. Pour les vérifier sur la branche seule, utiliser les fixtures ou, s’il existe localement, le script de prévisualisation facultatif.
+Le serveur de développement écoute par défaut sur `http://127.0.0.1:5001`. L’accueil fonctionne sur cette branche. Les parcours privés nécessitent l’identité du lot auth/MFA une fois intégré. Pour les vérifier sur la branche seule, utiliser les fixtures ou, s’il existe localement, le script de prévisualisation facultatif.
 
 ## Lire la suite
 

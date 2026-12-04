@@ -36,4 +36,4 @@ Une chaîne Python est immuable. Retirer une référence dans le formulaire racc
 
 Les journaux applicatifs testés et les journaux d’accès de la prévisualisation n’établissent pas le comportement d’un reverse proxy ou d’un service de télémétrie. Une valeur placée volontairement dans un GET peut figurer dans le journal d’accès avant que Flask ignore le paramètre. En déploiement, vérifier HTTPS de bout en bout, le format des journaux, l’exclusion des corps, cookies et jetons, et la désactivation du débogueur interactif.
 
-La surcharge `same-origin` de la prévisualisation traite localement le conflit entre le référent et CSRF strict. Les [vérifications d’intégration](GUIDE_INTEGRATION.md) couvrent sa résolution partagée ainsi que l’authentification et l’inférence réelles.
+Le correctif 3.3.5 conserve `no-referrer` pour HTTP local et utilise `same-origin` en HTTPS, sans affaiblir CSRF. Le lanceur local n’expose pas le serveur sur le réseau. Les [vérifications d’intégration](GUIDE_INTEGRATION.md) précisent la recette HTTPS à effectuer avant déploiement ; les tests Flask seuls ne valident pas le transport TLS.

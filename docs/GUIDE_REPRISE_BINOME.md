@@ -322,7 +322,7 @@ Les 29 tests valident le socle initial, pas l'intégralité de la sécurité de 
 Depuis `web/` :
 
 ```powershell
-python run.py
+python run_local.py --port 5000 --scenario medium
 ```
 
 Résultat attendu :
@@ -374,7 +374,7 @@ Content-Security-Policy: default-src 'self'; ...
 Cache-Control: no-store
 ```
 
-L'en-tête HSTS n'est pas attendu en HTTP local : son comportement sous HTTPS est vérifié par les tests automatisés. Les cookies sécurisés sont également testés avec une configuration HTTPS dédiée.
+L'en-tête HSTS n'est pas attendu en HTTP local : son comportement sous HTTPS est vérifié par les tests automatisés. Le lanceur local ne nécessite aucun certificat ; en HTTPS futur, la politique du référent devient same-origin sans désactiver CSRF strict. Les cookies sécurisés sont également testés avec une configuration HTTPS dédiée.
 
 Arrêter le serveur dans le premier terminal avec `Ctrl + C`.
 

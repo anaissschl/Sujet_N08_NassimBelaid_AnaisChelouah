@@ -242,7 +242,7 @@ def test_https_authenticated_cookie_and_headers(audit_app, clock):
     assert profile.headers["Cache-Control"] == "no-store"
     assert profile.headers["X-Frame-Options"] == "DENY"
     assert profile.headers["X-Content-Type-Options"] == "nosniff"
-    assert profile.headers["Referrer-Policy"] == "no-referrer"
+    assert profile.headers["Referrer-Policy"] == "same-origin"
     assert "frame-ancestors 'none'" in profile.headers["Content-Security-Policy"]
     assert "form-action 'self'" in profile.headers["Content-Security-Policy"]
 

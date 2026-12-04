@@ -179,7 +179,7 @@ def test_admin_page_keeps_security_headers_and_uses_local_assets(admin_client):
     response = admin_client.get(ADMIN_URL, base_url="https://localhost")
     assert response.status_code == 200
     assert response.headers["Cache-Control"] == "no-store"
-    assert response.headers["Referrer-Policy"] == "no-referrer"
+    assert response.headers["Referrer-Policy"] == "same-origin"
     assert response.headers["Strict-Transport-Security"] == "max-age=31536000"
     assert response.headers["X-Frame-Options"] == "DENY"
     policy = response.headers["Content-Security-Policy"]

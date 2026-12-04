@@ -15,7 +15,7 @@ def register_security_headers(app):
         )
 
         response.headers["Referrer-Policy"] = (
-            "no-referrer"
+            "same-origin" if request.is_secure else "no-referrer"
         )
 
         response.headers["Permissions-Policy"] = (

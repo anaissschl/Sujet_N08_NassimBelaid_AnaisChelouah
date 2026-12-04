@@ -65,10 +65,10 @@ Si `.env` existe, vérifier les variables sans afficher leurs valeurs dans un te
 cd web
 python -m flask --app run init-db
 python -m pytest tests -q
-python run.py
+python run_local.py --scenario medium
 ```
 
-Base locale : `web/instance/app.sqlite3`. Adresse : http://127.0.0.1:5000. Arrêt : Ctrl+C. Le serveur intégré ne doit pas être exposé publiquement.
+Base locale : `web/instance/app.sqlite3`. Adresse : http://127.0.0.1:5001. Arrêt : Ctrl+C. Le serveur intégré ne doit pas être exposé publiquement.
 
 ## 5. Diagnostic
 
@@ -79,7 +79,15 @@ Base locale : `web/instance/app.sqlite3`. Adresse : http://127.0.0.1:5000. Arrê
 | MFA_ENCRYPTION_KEY is missing / invalid | Vérifier la variable et son format Fernet, sans afficher la clé |
 | no such table: users | Exécuter init-db depuis web/ |
 | Missing user_loader | Vérifier la présence du chargeur réel dans extensions.py |
-| Port 5000 occupé | `python -m flask --app run run --port 5001` |
+| Port 5001 occupé | `python run_local.py --port 5002 --scenario medium` |
 | CSS absent | Vérifier les ressources locales et les réponses HTTP dans le navigateur |
 
 Retour à la racine : `cd ..`. Ne pas commiter `.env`, `.venv` ni la base SQLite. Les paramètres de production (HTTPS, stockage partagé de rate limiting, déploiement WSGI) ne sont pas encore définis.
+
+## 6. Deux modes distincts (phase 3.3.5)
+
+**Local, mode recommandé :** `python run_local.py --scenario medium` depuis `web/` (ou `.\.venv\Scripts\python.exe run_local.py --scenario medium` avec l'interpréteur explicite). Le lanceur fixe HTTP, 127.0.0.1, port 5001, cookie de session non Secure, profil development et stockage des quotas en mémoire pour ce processus uniquement. Aucun certificat, aucun débogueur interactif. Sans `--scenario`, le simulateur est désactivé. `--scenario weak|medium|strong` l'active explicitement. Les secrets et la base existants sont conservés. Utiliser des comptes et mots de passe fictifs ; ne pas exposer le serveur sur le LAN. Si le navigateur force HTTPS suite à un essai antérieur, utiliser une nouvelle fenêtre privée ou un nouveau port et vérifier ses réglages HTTPS uniquement pour ce site local.
+
+**Déploiement futur :** ne pas utiliser `run_local.py` ni le serveur intégré. Prévoir un serveur WSGI et un frontal TLS avec certificat valide et redirection HTTP vers HTTPS au frontal ; configurer `SESSION_COOKIE_SECURE=1`, `SECULOG_ENV=production`, `EVALUATION_MOCK_ENABLED=false` et un stockage des quotas partagé si plusieurs processus. Faire reconnaître le schéma HTTPS à Flask uniquement via une configuration de proxy de confiance appropriée, sans accepter arbitrairement les en-têtes transférés des clients. Le point d'entrée WSGI reste `run:app` depuis `web/`. Aucun déploiement ou proxy n'est configuré par ce correctif. CSRF actif dans les deux modes, référent strict en HTTPS ; `no-referrer` en HTTP et `same-origin` en HTTPS, HSTS seulement en HTTPS.
+
+Les tests Flask exercent les deux schémas sans certificat ni serveur TLS. Avant publication, une recette réelle navigateur/HTTPS est obligatoire.

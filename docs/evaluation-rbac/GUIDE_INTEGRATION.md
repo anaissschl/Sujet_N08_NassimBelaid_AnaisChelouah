@@ -28,7 +28,7 @@ Vérifier l’accord entre le chargeur Flask-Login intégré, la validation de s
 
 Revoir les assertions liées aux routes disponibles, à la liste des tables si le schéma des sessions évolue et à la barre de navigation. Le test de confidentialité de la barre suppose actuellement l’absence de `csrf_token`. Si le formulaire de déconnexion en contient un, limiter l’assertion au fragment d’évaluation ou vérifier que le jeton légitime n’apparaît que dans le formulaire approprié. Maintenir les assertions sur les secrets MFA et les identifiants sensibles.
 
-En HTTPS, Flask-WTF exige un `Referer` de même origine en mode strict. Avec `Referrer-Policy: no-referrer`, le navigateur peut omettre ce référent et obtenir `400` malgré un jeton valide. Le `same-origin` de la prévisualisation s’applique uniquement au script local. Envisager `same-origin` dans le socle commun après revue du binôme. Tester dans un navigateur un POST légitime, puis vérifier le refus d’un référent absent ou d’origine différente et d’un jeton invalide. Conserver le contrôle CSRF strict. Vérifier les formulaires de connexion, MFA, évaluation, administration et déconnexion sur le déploiement HTTPS de test.
+La phase 3.3.5 révisée sépare HTTP local (lanceur `run_local.py`, `no-referrer`) et HTTPS futur (`same-origin` pour permettre le Referer requis par Flask-WTF). Le CSRF reste actif dans les deux modes. Le client Flask teste les parcours USER et ADMIN avec les deux schémas, sans certificat. Avant déploiement, effectuer la recette navigateur HTTPS réelle avec un certificat valide, un cookie Secure et un frontal de confiance. Aucun changement des services métier.
 
 ## Séquence Git à appliquer lors de l’intégration
 

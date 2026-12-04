@@ -207,7 +207,7 @@ def test_navigation_uses_local_resources_and_keeps_security_headers(app, admin_c
         session["csrf_token"] = seed
         validate_csrf(field["value"])
     assert response.headers["Cache-Control"] == "no-store"
-    assert response.headers["Referrer-Policy"] == "no-referrer"
+    assert response.headers["Referrer-Policy"] == "same-origin"
     assert response.headers["X-Content-Type-Options"] == "nosniff"
     assert response.headers["X-Frame-Options"] == "DENY"
     assert response.headers["Permissions-Policy"] == "camera=(), microphone=(), geolocation=()"

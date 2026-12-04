@@ -86,14 +86,7 @@ fenêtre si nécessaire. Ne pas utiliser de comptes ou secrets personnels.
   stockage navigateur ; CSRF, accès et réponses no-store à tester après fusion.
 - IA : tests d'intégration du modèle fourni en étape 4, sans réentraînement et
   sans zxcvbn en production.
-- HTTPS réel : le code reconstruit envoie `Referrer-Policy: no-referrer` alors
-  que Flask-WTF utilise par défaut une vérification stricte du Referer en HTTPS.
-  Un navigateur peut donc omettre ce header pour un POST légitime et recevoir
-  HTTP 400. Les tests ici fournissent un Referer explicitement et ne valident
-  pas cette interaction navigateur/HTTPS. À corriger et tester avant déploiement,
-  en privilégiant une politique `same-origin` (pas de fuite de Referer externe)
-  et en conservant la vérification CSRF. Le fichier d'en-têtes est commun et
-  n'est pas modifié par ce lot de tests.
+- HTTPS réel : le conflit du référent identifié lors du lot auth est traité par le correctif 3.3.5 (no-referrer en HTTP, same-origin en HTTPS, CSRF strict inchangé). Les tests Flask fournissent le Referer explicitement ; ils ne prouvent pas l'interaction réelle navigateur/TLS. Le développement reste HTTP sur boucle locale et la recette navigateur HTTPS est reportée au déploiement.
 - Quotas en mémoire : non partagés entre processus, réinitialisés au redémarrage.
   Tester un stockage partagé si déploiement multi-processus.
 - Les tests de journaux concernent les journaux Python capturés par pytest ;

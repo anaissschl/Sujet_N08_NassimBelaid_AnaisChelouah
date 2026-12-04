@@ -8,7 +8,7 @@ Périmètre : intégration des lots `feat/auth-mfa` (inscription, connexion, MFA
 
 Base de travail : `feat/web-foundation`, commit de fusion `195b278`. Branche de corrections prévue : `feat/web-integration` (à confirmer avec `git branch --show-current`). Les identifiants des nouveaux commits sont à renseigner après leur création ; les intitulés ci-dessous sont ceux proposés pour les corrections.
 
-Aucun changement dans `ai/` durant ces deux premières phases de correction. L'intégration du véritable Random Forest reste réservée à l'étape 04.
+Aucun changement dans `ai/` durant les phases de correction 3.3.2 à 3.3.5. L'intégration du véritable Random Forest reste réservée à l'étape 04.
 
 ## 2. État initial après fusion
 
@@ -29,9 +29,9 @@ Les échecs se répartissaient en 42 différences de comportement HTTP (302 au l
 |---|---|---|
 | 3.3.1 — Audit du code fusionné | Terminé | Analyse statique ; aucun fichier applicatif modifié. |
 | 3.3.2 — Harmonisation RBAC et authentification | Validée sur la suite attendue | 463 réussis, 6 échecs résiduels prévus, 469 collectés (70,85 s). |
-| 3.3.3 — Adaptation des six autres tests | Correctif préparé, validation à confirmer | Objectif : 469 réussis, aucun échec. |
-| 3.3.4 — Révocation administrative et concurrence | Correctif préparé, validation à confirmer | 8 nouveaux cas ; objectif 477 tests réussis si 3.3.3 est validée. Migration SQLite requise. |
-| 3.3.5 — HTTPS et CSRF | À faire | Résoudre le conflit de politique Referer en conservant CSRF strict. |
+| 3.3.3 — Adaptation des six autres tests | Validée | Les six tests corrigés ont réussi, selon le retour local ; suite de référence de 469 cas. |
+| 3.3.4 — Révocation administrative et concurrence | Validée par les tests automatisés | 477 réussis, aucun échec, selon le retour local. Migration de la base de développement et essais manuels à confirmer séparément. |
+| 3.3.5 — HTTP local, HTTPS futur et CSRF | Correctif révisé à valider | 483 cas attendus ; aucun certificat local requis. |
 | 3.3.6 — Validation fonctionnelle complète | À faire | Parcours USER et ADMIN réels, création sécurisée d'un administrateur. |
 | 3.3.7 — Harmonisation des interfaces | À faire | Navigation, design et responsive. |
 | 3.3.8 — Documentation et finalisation | À faire | Synchroniser les contrats, guides et résultats communs. |
@@ -178,7 +178,7 @@ Les six échecs restants concernent des hypothèses valables avant la fusion : a
 
 ### 5.6. Résultat de validation
 
-**À confirmer sur l'environnement local.** Résultat attendu :
+**Validation locale confirmée le 4 décembre 2026 : les six tests corrigés ont réussi.** Le total attendu à ce stade était :
 
 ```text
 469 passed
@@ -191,9 +191,9 @@ Commandes depuis `web/` :
 .\.venv\Scripts\python.exe -m pytest tests -q
 ```
 
-- Résultat réel : à renseigner.
-- Durée : à renseigner.
-- Échecs éventuels et corrections supplémentaires : à renseigner.
+- Résultat réel : les six tests précédemment en échec sont validés par le retour utilisateur ; la suite complète ultérieure (3.3.4) confirme 477 tests réussis, dont les 469 cas précédents.
+- Durée et sortie complète propre à la phase 3.3.3 : non communiquées.
+- Aucun échec résiduel signalé.
 
 La politique `Referrer-Policy: no-referrer` n'a pas été modifiée pendant ces deux phases. Sa correction est prévue en 3.3.5. Les deux correctifs ont été préparés et contrôlés statiquement ; le journal ne revendique pas une exécution indépendante de Flask/Pytest sur l'environnement de préparation.
 
@@ -203,14 +203,14 @@ La politique `Referrer-Policy: no-referrer` n'a pas été modifiée pendant ces 
 |---|---|
 | Architecture RBAC | Conserver les décorateurs et la navigation du lot évaluation/RBAC ; les alimenter avec l'identité auth/MFA réelle. |
 | Authentification | MFA obligatoire avant accès privé ; sessions serveur hachées, expirables et révocables. |
-| Révocation administrative | Même transaction que le changement de statut ; compteur `auth_epoch` et garde SQL de création PENDING ajoutés en 3.3.4. Tests HTTP de concurrence préparés, résultats à confirmer. |
+| Révocation administrative | Même transaction que le changement de statut ; compteur `auth_epoch` et garde SQL de création PENDING ajoutés en 3.3.4. Tests HTTP de concurrence validés dans la suite locale de 477 cas. |
 | HTTPS et CSRF | Proposer `Referrer-Policy: same-origin` et conserver `WTF_CSRF_SSL_STRICT` ; tests réels à réaliser. |
 | Confidentialité | Aucun stockage, hachage pour stockage, journal applicatif ou réaffichage de la valeur évaluée. Les limites navigateur/proxy restent à examiner. |
 | IA | Conserver le simulateur pour l'étape 03 ; ne pas modifier le modèle, ni intégrer zxcvbn en production. |
 
 ## 7. Modèle à compléter pour chaque prochain commit
 
-Copier ce modèle à la suite des entrées existantes pour les phases 3.3.4 et suivantes (ou pour un commit supplémentaire de correction). Mettre aussi à jour le tableau de suivi en début de document.
+Copier ce modèle à la suite des entrées existantes pour les phases 3.3.5 et suivantes (ou pour un commit supplémentaire de correction). Mettre aussi à jour le tableau de suivi en début de document.
 
 ```markdown
 ## Phase X — Intitulé
@@ -258,14 +258,14 @@ git show <SHA> -- <chemin-du-fichier>
 - Sorties Git et Pytest communiquées par le binôme en charge de l'intégration.
 - Contrats et documents du lot évaluation/RBAC dans `docs/evaluation-rbac/`.
 
-Les SHA des commits de correction et le résultat réel de la phase 3.3.3 n'ont pas encore été communiqués. Ils ne sont donc pas inventés dans ce journal.
+Les SHA des commits de correction ne sont pas encore communiqués. Les résultats de validation locale des phases 3.3.3 et 3.3.4 ont été confirmés par le retour utilisateur du 4 décembre 2026.
 
 
 ## 9. Phase 3.3.4 — Révocation administrative et concurrence
 
 **Commit proposé :** `fix(security): secure administrative session revocation`
 **SHA :** à renseigner après commit.
-**État :** correctif préparé ; validation locale à confirmer.
+**État :** validée par la suite automatisée locale (477 tests réussis).
 **Base :** archive 195b278 + correctifs 3.3.2 et 3.3.3 + journal précédent.
 **Périmètre :** 11 fichiers (7 applicatifs dont une migration, 1 fichier de tests et 3 documents).
 
@@ -329,6 +329,43 @@ Le service du lot administration appelait déjà `revoke_user_sessions(user_id)`
 ### 9.5. Validation et limites
 
 - Vérifié dans l'environnement de préparation : compilation Python, et essai isolé SQLite/SQLAlchemy de l'ALTER TABLE, de la contrainte et de l'UPDATE RETURNING (y compris MFA faux et refus d'une version ancienne). Les tests Flask ne sont pas exécutables ici faute de dépendances ; aucune validation HTTP ou de concurrence ne doit être déclarée réussie avant exécution locale.
-- Depuis `web/` : ` .\.venv\Scripts\python.exe -m pytest tests/test_admin_session_integration.py -v` (8 attendus), puis ` .\.venv\Scripts\python.exe -m pytest tests -q` (477 attendus sous réserve du résultat de 3.3.3).
-- Résultat réel / durée / SHA : à renseigner. Résultat de 3.3.3 toujours non communiqué au moment de la rédaction.
+- Commandes de validation depuis `web/` : `.\.venv\Scripts\python.exe -m pytest tests/test_admin_session_integration.py -v` (8 cas), puis `.\.venv\Scripts\python.exe -m pytest tests -q` (477 cas).
+- **Résultat réel communiqué le 4 décembre 2026 : 477 tests réussis, aucun échec.** Les huit nouveaux cas sont donc validés dans la suite complète, ainsi que les 469 cas précédents. Durée et SHA non communiqués.
+- La réussite du test de migration sur base temporaire ne confirme pas à elle seule la migration effective de la base locale de développement. Les essais manuels multi-navigateurs et la répétition des tests de concurrence ne sont pas attestés par le retour utilisateur.
 - Limites : pas d'annulation d'une opération HTTP déjà autorisée avant désactivation ; la révocation s'applique aux requêtes suivantes et aux nouvelles créations de sessions. Les changements de statut doivent passer par le service administratif. Une panne ou contention SQLite peut produire un refus générique 500, sans session nouvellement créée. Pas de garantie sur d'autres moteurs SQL. Pas de modification du modèle IA ni de la politique HTTPS/CSRF (phase suivante).
+
+## 10. Phase 3.3.5 révisée — HTTP local, HTTPS futur et CSRF
+
+**Commit proposé :** `fix(security): separate local HTTP and deployment HTTPS`
+
+**État :** correctif préparé, à valider localement. Base : 477 tests réussis (3.3.4). Le premier correctif 3.3.5 a été annulé par le binôme en charge de l'intégration après un avertissement Firefox dû au certificat autosigné. Cette version le remplace, elle ne s'applique pas par-dessus.
+
+### 10.1. Décision et justification
+
+Aucun certificat local n'est nécessaire pour le développement universitaire. Le lancement doit être limité à HTTP 127.0.0.1 ; TLS est réservé au futur déploiement. Le jeton CSRF reste obligatoire dans les deux modes. La politique du référent dépend du schéma reconnu par Flask : no-referrer en HTTP (comportement historique), same-origin en HTTPS (compatible avec le contrôle strict Flask-WTF). Le changement ne concerne ni l'IA, ni les rôles, ni la base, ni les services de sessions. En HTTPS futur, Secure doit être activé par la configuration de déploiement ; TLS et le frontal ne sont pas installés dans cette phase.
+
+### 10.2. Fichiers applicatifs
+
+- `web/run_local.py` (créé) : lanceur HTTP sur 127.0.0.1, port 5001 modifiable, pas de débogueur ni de rechargement. Définit les variables du processus local (cookie non Secure, profil development, quotas mémoire, simulation explicitement demandée avec --scenario). Pourquoi : éviter les certificats autosignés et les manipulations répétées de .env, sans écraser les secrets ou modifier le point d'entrée de déploiement `run.py`.
+- `web/app/config.py` : rend `WTF_CSRF_SSL_STRICT=True` explicite, conserve `WTF_CSRF_ENABLED=True` et le défaut Secure. Pourquoi : aucun relâchement du contrôle des formulaires HTTPS.
+- `web/app/security/headers.py` : choix du Referrer-Policy selon `request.is_secure` ; conserve CSP, no-store et HSTS uniquement HTTPS. Pourquoi : résoudre l'incompatibilité du référent en HTTPS sans changer la politique HTTP locale.
+- `web/.env.example` : exemple explicitement destiné au développement avec simulation désactivée par défaut. Le vrai .env n'est pas modifié. Pourquoi : distinguer les réglages locaux de ceux du futur déploiement.
+
+### 10.3. Tests
+
+- `web/tests/test_admin.py`, `web/tests/test_navigation.py`, `web/tests/test_auth_integration.py` : leurs requêtes HTTPS attendent maintenant same-origin ; toutes les autres assertions restent intactes. Les tests HTTP de confidentialité continuent d'exiger no-referrer.
+- `web/tests/test_local_csrf_integration.py` (créé) : deux parcours USER et ADMIN paramétrés en HTTP local et HTTPS simulé (4 cas). Pour chaque formulaire : rejet du jeton absent, invalide ou d'une autre session ; en HTTPS, rejet supplémentaire des référents absents ou d'une autre origine (domaine, port, schéma). Soumissions légitimes, cookies, en-têtes et instantanés de la base vérifiés. Aucun service TLS ou compte réel.
+- `web/tests/test_run_local.py` (créé) : 2 cas vérifient la configuration et la liaison exclusivement locale du lanceur, avec et sans simulation demandée ; le serveur est simulé pour ne pas ouvrir de socket.
+
+### 10.4. Documentation modifiée
+
+- `docs/INSTALLATION_WEB.md` et `web/README.md` : nouveau lancement local, paramètres de déploiement, recette navigateur HTTPS reportée.
+- `docs/SECURITE_WEB.md` et `docs/CONTRATS_WEB.md` : garanties communes, différence entre les deux schémas, erreurs CSRF.
+- `docs/AUTH_SECURITY_TESTS_WEB.md` : état de la correction du référent et limite des tests HTTPS simulés.
+- `docs/GUIDE_REPRISE_BINOME.md` : lancement local sans TLS en conservant le port de ses exemples.
+- `docs/evaluation-rbac/GUIDE_INTEGRATION.md`, `CONFIDENTIALITE_ET_SECURITE.md` et `README.md` (dans le même dossier) : mise à jour des instructions et contraintes du lot du binôme.
+- `docs/JOURNAL_INTEGRATION_WEB.md` : historique conservé et présente entrée ajoutée pour expliquer la décision et chaque changement.
+
+### 10.5. Validation attendue et limites
+
+Depuis `web/`, exécuter `.\.venv\Scripts\python.exe -m pytest tests/test_local_csrf_integration.py tests/test_run_local.py -q` (6 cas) puis `.\.venv\Scripts\python.exe -m pytest tests -q` (483 cas attendus). Tester manuellement les parcours USER/ADMIN en HTTP local via `run_local.py --scenario medium`. Aucun certificat local, aucune migration, aucune dépendance nouvelle. Le résultat Pytest réel et le SHA sont à renseigner après validation. Les dépendances Flask/PyOTP ne sont pas disponibles dans l'environnement de préparation : les tests complets ne sont pas attestés. Les tests HTTPS simulés ne vérifient ni TLS ni le navigateur. Le déploiement (certificat reconnu, serveur WSGI, proxy de confiance, redirection HTTPS, stockage de quotas adapté et recette réelle) reste hors périmètre de la phase. Ne jamais exposer le lanceur local ni utiliser de véritables mots de passe en HTTP.

@@ -37,7 +37,7 @@ Le socle utilise des cookies HttpOnly, SameSite=Lax, Secure en HTTPS, et Flask-L
 
 ## En-têtes et erreurs
 
-`app/security/headers.py` applique CSP (scripts, styles, polices et connexions locaux, images locales/data, pas de framing ni objets), X-Content-Type-Options: nosniff, X-Frame-Options: DENY, Referrer-Policy: no-referrer, Permissions-Policy désactivant caméra/micro/géolocalisation, Cache-Control: no-store et HSTS sous HTTPS. Éviter les scripts/styles inline et les CDN d'exécution.
+`app/security/headers.py` applique CSP (scripts, styles, polices et connexions locaux, images locales/data, pas de framing ni objets), X-Content-Type-Options: nosniff, X-Frame-Options: DENY, Referrer-Policy: no-referrer en HTTP et same-origin en HTTPS, Permissions-Policy désactivant caméra/micro/géolocalisation, Cache-Control: no-store et HSTS sous HTTPS. Éviter les scripts/styles inline et les CDN d'exécution.
 
 `app/security/errors.py` gère les statuts 400, 401, 403, 404, 413, 429, 500 avec des messages génériques et un template commun, ou du texte si le rendu échoue. Les en-têtes de la réponse HTTP originale sont conservés. Ces messages ne suffisent pas à empêcher la fuite dans les logs : traiter les exceptions d'évaluation sans inclure la valeur reçue ni activer de débogueur en déploiement.
 
@@ -48,3 +48,9 @@ Utiliser POST et CSRF ; traiter le mot de passe uniquement le temps de la requê
 ## Avant fusion et déploiement
 
 Tester les accès directs, la CSRF, les tentatives de contournement MFA, le rejeu TOTP, la révocation, les permissions sur chaque action et l'absence de traces des valeurs synthétiques évaluées. Ne pas publier de comptes de test réels. Pour un déploiement : HTTPS, serveur WSGI adapté, clés protégées et stockage de limitation approprié. Une analyse de vulnérabilités des dépendances et un audit complémentaire restent recommandés ; pip check ne vérifie que les incompatibilités de dépendances.
+
+## Phase 3.3.5 — Séparation HTTP local / HTTPS déployé
+
+`run_local.py` lie le serveur de développement à 127.0.0.1 exclusivement, sans TLS ni débogueur, et désactive l'attribut Secure du cookie de session uniquement pour son processus. HttpOnly, SameSite=Lax, expiration, révocation, CSRF, MFA et RBAC ne changent pas. HTTP ne chiffre pas le transport : utiliser uniquement des données de test, jamais de service exposé au réseau.
+
+`WTF_CSRF_ENABLED=True` et `WTF_CSRF_SSL_STRICT=True` sont explicites dans le socle. Le jeton CSRF est obligatoire en HTTP comme en HTTPS. En HTTPS, Flask-WTF exige aussi un Referer de même origine ; la politique `same-origin` permet ce référent sans le transmettre aux sites tiers. HSTS n'est envoyé que pour une requête reconnue comme HTTPS. En déploiement, configurer TLS, Secure et le frontal de confiance comme indiqué dans le guide d'installation. Ces paramètres ne mettent pas en place un déploiement réel.

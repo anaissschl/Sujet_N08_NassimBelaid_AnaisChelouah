@@ -67,3 +67,7 @@ Styles spécifiques dans `static/css/auth.css`, `mfa.css`, `evaluation.css`, `ad
 `web/tests/conftest.py` fournit une base SQLite en mémoire, des comptes synthétiques, `client`, `user_client`, `admin_client` et `make_user`. Les clients authentifiés simulent une session complète seulement dans pytest. La protection CSRF reste active. Les tests réels d'authentification/MFA/session utilisent un client normal et la configuration de sécurité normale ; ils ne doivent pas s'appuyer sur les sessions simulées.
 
 Les routes de test ne doivent jamais être enregistrées dans l'application normale. Aucun compte réel ni mot de passe réel dans les fixtures. Chaque lot teste ses autorisations, ses cas d'erreur et sa sécurité. Après fusion, tester les parcours complets, le refus d'accès avant MFA, le RBAC, l'expiration, la révocation et la confidentialité.
+
+## Transport et CSRF (phase 3.3.5)
+
+Le lancement de développement recommandé est `python run_local.py --scenario medium` depuis `web/`, sur HTTP 127.0.0.1:5001. Le jeton CSRF reste requis pour tous les POST protégés. En HTTP, la politique `no-referrer` reste applicable et le cookie de session n'a pas l'attribut Secure dans le lanceur local. En HTTPS, `same-origin`, HSTS et la vérification stricte du Referer sont conservés ; Secure doit être activé en configuration de déploiement. Un jeton invalide, absent ou issu d'une autre session est refusé dans les deux modes. En HTTPS, un référent absent ou d'une autre origine est aussi refusé (400). Les règles RBAC et les contrats métier restent inchangés.

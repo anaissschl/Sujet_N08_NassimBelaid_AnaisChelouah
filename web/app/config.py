@@ -24,6 +24,7 @@ class Config:
 
     # CSRF
     WTF_CSRF_ENABLED = True
+    WTF_CSRF_SSL_STRICT = True
     WTF_CSRF_TIME_LIMIT = 3600
 
     # Rate limiting
