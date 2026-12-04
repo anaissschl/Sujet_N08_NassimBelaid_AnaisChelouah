@@ -1,5 +1,7 @@
 # Guide d’intégration des lots web
 
+> Rapport historique du lot évaluation/RBAC avant intégration (240 tests). Les indisponibilités, fixtures et étapes de fusion décrites correspondent à cet état antérieur. L’étape 03 intégrée a désormais 504 tests validés et une recette graphique confirmée ; consulter [Bilan](../BILAN_ETAPE_03.md), [Contrats](../CONTRATS_WEB.md), [Tests](../TESTS_WEB.md) et [Journal](../JOURNAL_INTEGRATION_WEB.md) pour l’état actuel.
+
 ## Situation de départ
 
 La branche `feat/evaluation-rbac` livre l’évaluation simulée, le RBAC, la consultation administrative, la navigation et l’audit de confidentialité. Les **240 tests** ont réussi. La modification des comptes est raccordée au contrat de révocation et bloquée avec `503` en l’absence du service. L’étape 03 complète demande la validation du lot auth/MFA intégré. Le véritable calcul IA relève de l’étape 04.

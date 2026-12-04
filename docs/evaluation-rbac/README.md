@@ -1,5 +1,7 @@
 # SécuLog — Évaluation, RBAC et administration
 
+> Rapport historique du lot évaluation/RBAC avant intégration (240 tests). Les indisponibilités, fixtures et étapes de fusion décrites correspondent à cet état antérieur. L’étape 03 intégrée a désormais 504 tests validés et une recette graphique confirmée ; consulter [Bilan](../BILAN_ETAPE_03.md), [Contrats](../CONTRATS_WEB.md), [Tests](../TESTS_WEB.md) et [Journal](../JOURNAL_INTEGRATION_WEB.md) pour l’état actuel.
+
 SécuLog est un mini-projet universitaire de sécurité logicielle. La branche `feat/evaluation-rbac` livre le lot évaluation, autorisations et administration de l’étape 03. Elle repose sur Flask, SQLite avec SQLAlchemy, Flask-Login, Flask-WTF, Flask-Limiter, Jinja2, Bootstrap local et JavaScript natif. Argon2id, Fernet et PyOTP font partie du socle. Pytest vérifie les parcours du lot et du socle.
 
 Le lot `feat/auth-mfa` fournit les parcours de connexion, MFA, profil et déconnexion ainsi que la révocation durable des sessions. La branche courante peut être validée avec des identités synthétiques. La validation commune et l’intégration du modèle appartiennent à deux jalons ultérieurs.

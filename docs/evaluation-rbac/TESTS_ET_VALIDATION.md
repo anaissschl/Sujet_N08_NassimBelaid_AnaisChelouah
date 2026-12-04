@@ -1,5 +1,7 @@
 # Tests et validation
 
+> Rapport historique du lot évaluation/RBAC avant intégration (240 tests). Les indisponibilités, fixtures et étapes de fusion décrites correspondent à cet état antérieur. L’étape 03 intégrée a désormais 504 tests validés et une recette graphique confirmée ; consulter [Bilan](../BILAN_ETAPE_03.md), [Contrats](../CONTRATS_WEB.md), [Tests](../TESTS_WEB.md) et [Journal](../JOURNAL_INTEGRATION_WEB.md) pour l’état actuel.
+
 ## Environnement et exécution
 
 Les validations ont utilisé **Python 3.14.0**, **Pytest 9.2.0**, l’environnement `web/.venv` et les dépendances fixées dans [requirements.txt](../../web/requirements.txt). Les fixtures de [conftest.py](../../web/tests/conftest.py) créent une application isolée, des clés et comptes synthétiques et une base SQLite en mémoire. `FlaskLoginClient` initialise les identités des tests de parcours sans simuler un échange MFA complet. Les tests de permissions invalides et de révocation utilisent des mocks ciblés. Les requêtes de lecture et d’écriture du module administratif s’exécutent sur SQLite réelle.

@@ -24,7 +24,7 @@ Le mot de passe **d’authentification** sert à une vérification ultérieure. 
 | Cookies sécurisés et HSTS | Réduire l’exposition du cookie et renforcer l’usage d’HTTPS. En configuration HTTPS, vérifier `Secure`, `HttpOnly` et `SameSite=Lax`. |
 | Projection, catalogue et échappement | Exclure les champs hors contrat et les recommandations non approuvées. Rendre les valeurs avec l’échappement Jinja. |
 | Erreurs génériques | Présenter un résultat d’échec sans inclure le corps HTTP, la saisie ou l’exception du service. |
-| Transaction administrative | Annuler un changement de statut en cas d’échec et protéger le compte de toute mise à jour partielle. La révocation réelle reste à intégrer. |
+| Transaction administrative | Annuler un changement de statut en cas d’échec et protéger le compte de toute mise à jour partielle. La révocation réelle est intégrée depuis 3.3.4. |
 
 Les mécanismes partagés sont détaillés dans [SECURITE_WEB.md](../SECURITE_WEB.md).
 
@@ -37,3 +37,6 @@ Une chaîne Python est immuable. Retirer une référence dans le formulaire racc
 Les journaux applicatifs testés et les journaux d’accès de la prévisualisation n’établissent pas le comportement d’un reverse proxy ou d’un service de télémétrie. Une valeur placée volontairement dans un GET peut figurer dans le journal d’accès avant que Flask ignore le paramètre. En déploiement, vérifier HTTPS de bout en bout, le format des journaux, l’exclusion des corps, cookies et jetons, et la désactivation du débogueur interactif.
 
 Le correctif 3.3.5 conserve `no-referrer` pour HTTP local et utilise `same-origin` en HTTPS, sans affaiblir CSRF. Le lanceur local n’expose pas le serveur sur le réseau. Les [vérifications d’intégration](GUIDE_INTEGRATION.md) précisent la recette HTTPS à effectuer avant déploiement ; les tests Flask seuls ne valident pas le transport TLS.
+
+
+La suite intégrée vérifie la stabilité des deux tables `users` et `auth_sessions` lors des évaluations, avec des sessions serveur valides. Les 504 tests locaux sont confirmés ; les limites de navigateur, mémoire et infrastructure restent applicables.

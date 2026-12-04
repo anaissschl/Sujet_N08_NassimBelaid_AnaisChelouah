@@ -39,7 +39,7 @@ flowchart TD
     Auth["ADMIN autorisé et CSRF valide"] --> Target["Valider la cible USER et exclure l’acteur"]
     Target --> Available{"Service de révocation disponible"}
     Available -- Non --> Closed["503, aucune modification"]
-    Available -- Oui --> Update["UPDATE conditionnel dans db.session"]
+    Available -- Oui --> Update["UPDATE conditionnel + auth_epoch dans db.session"]
     Update --> Changed{"Statut modifié"}
     Changed -- Non --> Info["Rollback et retour informatif"]
     Changed -- Oui --> Disable{"Désactivation"}
@@ -52,9 +52,9 @@ flowchart TD
     Commit --> Redirect["Flash et redirection 303"]
 ```
 
-Le vrai service `auth_sessions.py` manque sur la branche. Les actions sont signalées comme indisponibles dans le tableau et les mutations répondent `503`. Une erreur interne d’import ou de transaction entraîne une réponse générique `500`. La validation renvoie `400` pour des critères incorrects, `403` pour une cible interdite et `404` pour un compte inexistant.
+Le service `auth_sessions.py` est raccordé. Les changements effectifs incrémentent `auth_epoch` ; les désactivations révoquent toutes les sessions dans la même transaction. En cas d’indisponibilité du service, les mutations restent refusées en 503. Une erreur interne d’import ou de transaction entraîne une réponse générique `500`. La validation renvoie `400` pour des critères incorrects, `403` pour une cible interdite et `404` pour un compte inexistant.
 
-Les tests administratifs vérifient l’ordre de la révocation simulée et du commit, ainsi que la relecture persistante après rollback. Le contrat de révocation réelle et ses scénarios concurrents sont décrits dans le [guide d’intégration](GUIDE_INTEGRATION.md).
+Les tests administratifs conservent les cas de panne simulée ; `test_admin_session_integration.py` vérifie la révocation réelle, les courses et le rollback. Voir [Contrats](../CONTRATS_WEB.md) et [Journal](../JOURNAL_INTEGRATION_WEB.md).
 
 
 ## Création d'un compte ADMIN et recette intégrée (3.3.6)

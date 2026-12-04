@@ -1,5 +1,7 @@
 # SécuLog — Vérification TOTP (tâche 05)
 
+> Document du lot auth/MFA conservé comme historique des tâches. Les nombres de tests intermédiaires et les travaux alors « à réaliser » décrivent la phase d’origine ; les références actuelles sont [Contrats](../CONTRATS_WEB.md), [Sécurité](../SECURITE_WEB.md), [Tests](../TESTS_WEB.md) et [Journal](../JOURNAL_INTEGRATION_WEB.md).
+
 ## Parcours
 
 Après validation du mot de passe Argon2id, un compte actif déjà enrôlé est

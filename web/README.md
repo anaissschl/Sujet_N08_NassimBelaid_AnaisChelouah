@@ -1,70 +1,39 @@
 # SécuLog — Application web
 
-Mini-projet de sécurité logicielle : conception d'une application web sécurisée pour l'évaluation de la robustesse des mots de passe par intelligence artificielle.
+Étape 03 : application web intégrée et validée localement (504 tests réussis et recette graphique confirmée le 4 décembre 2026). L'étape 04 doit remplacer le simulateur par le Random Forest déjà entraîné. Aucun calcul réel IA n'est effectué actuellement.
 
-## État du projet
+## Installation et démarrage (Windows / PowerShell)
 
-| Étape | État |
-|---|---|
-| 01 — Préparation des données | Terminée selon le binôme |
-| 02 — Entraînement et évaluation IA | Terminée selon le binôme |
-| 03 — Application web | Socle commun développé ; modules métier à réaliser |
-| 04 — Intégration IA | À réaliser après validation de l'étape 03 |
-
-La page d'accueil, les extensions Flask, le modèle User, les utilitaires de sécurité, les templates partagés et les fixtures constituent le socle commun. Les parcours d'inscription, de connexion, de MFA, d'évaluation et d'administration ne sont pas encore livrés par ce socle.
-
-## Démarrage rapide (Windows / PowerShell)
-
-Depuis la racine du dépôt, sur la branche contenant le socle :
+Depuis la racine du dépôt, réutiliser l'environnement existant s'il fonctionne :
 
 ```powershell
 python -m venv web/.venv
-.\web\.venv\Scripts\Activate.ps1
-python -m pip install -r web/requirements.txt
-python -m pip check
+.\web\.venv\Scripts\python.exe -m pip install -r web/requirements.txt
+.\web\.venv\Scripts\python.exe -m pip check
 ```
 
-Si `web/.env` n'existe pas, le créer avec des clés locales uniques : voir [Installation](../docs/INSTALLATION_WEB.md). Ne jamais écraser les clés d'une installation existante.
+Si `web/.env` n'existe pas, suivre [Installation](../docs/INSTALLATION_WEB.md) pour générer des clés uniques. Ne jamais écraser les clés d'une base existante. Sauvegarder une ancienne base avant `init-db` (migration `auth_epoch`).
 
 ```powershell
 cd web
-python -m flask --app run init-db
-python -m pytest tests -q
-# Facultatif si aucun compte ADMIN n'existe encore :
-python -m flask --app run create-admin
-python run_local.py --scenario medium
+.\.venv\Scripts\python.exe -m flask --app run init-db
+.\.venv\Scripts\python.exe -m pytest tests -q
+# Seulement si un nouvel ADMIN est nécessaire :
+.\.venv\Scripts\python.exe -m flask --app run create-admin
+.\.venv\Scripts\python.exe run_local.py --scenario medium
 ```
 
-Ouvrir http://127.0.0.1:5001. Le serveur Flask intégré est réservé au développement local.
+Ouvrir http://127.0.0.1:5001. Le serveur est lié à la boucle locale ; `--port 5002` permet de changer de port. Sans `--scenario`, le simulateur est désactivé. Le MFA est obligatoire pour USER et ADMIN ; la création CLI ne fournit pas de session.
 
-## Documentation
+## Fonctionnalités et sécurité
 
-| Document | Contenu |
-|---|---|
-| [Installation](../docs/INSTALLATION_WEB.md) | Prérequis, environnement, secrets, lancement |
-| [Architecture](../docs/ARCHITECTURE_WEB.md) | Organisation, flux, extensions, responsabilités |
-| [Base de données](../docs/DATABASE_WEB.md) | Modèle User, contraintes, SQLite |
-| [Sécurité](../docs/SECURITE_WEB.md) | Protections communes, limites et obligations |
-| [Design](../docs/DESIGN_WEB.md) | Charte, templates, formulaires, composants |
-| [Contrats techniques](../docs/CONTRATS_WEB.md) | Routes, rôles, sessions et interfaces |
-| [Tests](../docs/TESTS_WEB.md) | Suite automatisée et validation manuelle |
-| [Guide de développement](../docs/DEVELOPPEMENT_WEB.md) | Git, répartition et critères de fusion |
-| [Intégration IA](../docs/INTEGRATION_IA.md) | Contrat et prérequis de l'étape 04 |
+- Inscription publique USER, connexion Argon2id, configuration et vérification TOTP, profil et déconnexion POST/CSRF.
+- Sessions serveur PENDING (5 min) puis AUTHENTICATED (30 min), rotation du jeton, révocation et protection anti-rejeu.
+- RBAC côté serveur ; ADMIN consulte, désactive et réactive les comptes USER. La réactivation ne restaure aucune ancienne session.
+- Évaluation simulée avec recommandations et confidentialité ; aucune persistance du mot de passe évalué.
 
-## Règles essentielles
+HTTP est réservé à la boucle locale. En déploiement futur, utiliser un serveur WSGI (`run:app` depuis `web/`), TLS valide, cookies Secure, CSRF strict et stockage de quotas approprié. Voir [Installation](../docs/INSTALLATION_WEB.md). Le déploiement n'est pas réalisé.
 
-- Les mots de passe des comptes sont hachés avec Argon2id ; les secrets MFA sont chiffrés.
-- Les mots de passe soumis à l'évaluation ne sont jamais enregistrés ni journalisés, même hachés.
-- Aucun réentraînement du modèle Random Forest ni utilisation de zxcvbn dans l'application.
-- Aucun secret, base locale, environnement virtuel ou donnée de test réelle dans Git.
+## Documentation de référence
 
-Les documents décrivent le socle construit au fil des phases 3.0.1 à 3.0.10. Le dernier résultat communiqué est `30 passed, 1 warning` ; après renommage de la fonction auxiliaire `test_config`, 29 tests sans cet avertissement sont attendus. La dernière version du code web n'a pas été fournie pour une inspection indépendante.
-
-## Mode local et déploiement
-
-`run_local.py` est le lanceur de développement HTTP limité à 127.0.0.1. Il ne modifie ni `.env` ni la base. Sans `--scenario`, l'évaluation simulée est désactivée. Le CSRF reste actif. Pour un futur déploiement HTTPS, utiliser le point d'entrée WSGI `run:app`, un certificat valide et des cookies Secure ; voir [Installation](../docs/INSTALLATION_WEB.md#6-deux-modes-distincts-phase-335). Ne pas déployer le lanceur local.
-
-
-## Administration et recette intégrée
-
-`python -m flask --app run create-admin` crée un nouvel ADMIN dans le terminal (saisie masquée, pas de promotion d'un compte existant). La première connexion impose le MFA. Voir [Installation](../docs/INSTALLATION_WEB.md#7-créer-un-administrateur-phase-336) et [Recette fonctionnelle](../docs/RECETTE_FONCTIONNELLE_WEB.md). Si un ADMIN existe déjà, il reste utilisable et la commande n'est pas obligatoire.
+Consulter [l'index racine](../README.md#documentation), le [bilan](../docs/BILAN_ETAPE_03.md), les [contrats](../docs/CONTRATS_WEB.md), les [tests](../docs/TESTS_WEB.md), la [recette](../docs/RECETTE_FONCTIONNELLE_WEB.md) et le [journal](../docs/JOURNAL_INTEGRATION_WEB.md). Les rapports des lots [auth/MFA](../docs/auth-mfa/README.md) et [évaluation/RBAC](../docs/evaluation-rbac/README.md) sont conservés comme historique. Pour le travail restant : [intégration IA](../docs/INTEGRATION_IA.md).

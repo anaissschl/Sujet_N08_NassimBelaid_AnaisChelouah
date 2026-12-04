@@ -1,4 +1,4 @@
-# SécuLog — Recette fonctionnelle intégrée (3.3.6)
+# SécuLog — Recette fonctionnelle et graphique intégrée
 
 ## Préparation
 
@@ -14,7 +14,7 @@ Créer un ADMIN seulement s'il faut un nouveau compte. Ne pas réutiliser l'emai
 
 ## Vérifications manuelles
 
-Résultats à renseigner en binôme, sans recopier de données sensibles. Aucun cas ci-dessous n'est déclaré réussi par anticipation.
+Grille de reproduction à renseigner individuellement, sans données sensibles. La réussite de la suite automatisée 3.3.6 a été confirmée ; aucun relevé manuel fonctionnel ligne par ligne n’a été communiqué. Les cases ci-dessous restent donc à renseigner pour une nouvelle recette.
 
 | Nº | Scénario | Attendu | Résultat |
 |---|---|---|---|
@@ -43,10 +43,12 @@ Ne pas multiplier les soumissions incorrectes : les quotas sont actifs. Les phas
 .\.venv\Scripts\python.exe -m pip check
 ```
 
-Base connue : 483 tests réussis avant 3.3.6. Correctif : 13 nouveaux cas CLI et deux parcours complets paramétrés HTTP/HTTPS simulé ; 498 tests attendus au total (à confirmer par collecte/exécution locale). Les deux tests administratifs CSRF déjà présents utilisent aussi la nouvelle commande. Les tests de concurrence, confidentialité, expiration, anti-rejeu et CSRF antérieurs restent obligatoires. L'HTTPS réel et le déploiement ne sont pas vérifiés par le client Flask.
+Base connue : 483 tests réussis avant 3.3.6. Correctif : 13 nouveaux cas CLI et deux parcours complets paramétrés HTTP/HTTPS simulé ; 498 tests dans la suite de la phase 3.3.6, dont la réussite a été confirmée localement. Les deux tests administratifs CSRF déjà présents utilisent aussi la nouvelle commande. Les tests de concurrence, confidentialité, expiration, anti-rejeu et CSRF antérieurs restent obligatoires. L'HTTPS réel et le déploiement ne sont pas vérifiés par le client Flask.
 
 
-## Recette visuelle 3.3.7 (à renseigner)
+## Recette visuelle 3.3.7 — validée globalement
+
+Le 4 décembre 2026, l’utilisateur a confirmé la recette graphique réelle et les 504 tests. La matrice ci-dessous sert à la reproduction ; aucune mesure navigateur par écran n’a été fournie.
 
 Démarrer en HTTP local : `python run_local.py --scenario medium` (dans l'environnement `web/.venv`). Utiliser Firefox ou Edge, F12 puis mode responsive.
 
@@ -63,4 +65,4 @@ Démarrer en HTTP local : `python run_local.py --scenario medium` (dans l'enviro
 
 Clavier : Tab atteint d'abord le lien d'évitement, Entrée déplace le focus au contenu principal. Vérifier la navigation et le tableau au clavier, la préférence de mouvement réduit, puis les formulaires sans JavaScript lorsque pertinent. Vérifier les ressources locales et les erreurs CSP dans la console.
 
-Suite automatisée attendue : 504 cas (498 précédents + 6 nouveaux). Ce chiffre ne remplace pas la recette visuelle.
+Suite automatisée confirmée : 504 cas réussis, zéro échec. Recette visuelle réelle confirmée globalement. Les tests HTTPS navigateur/déploiement restent distincts.

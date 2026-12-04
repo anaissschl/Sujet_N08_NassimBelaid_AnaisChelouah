@@ -2,22 +2,22 @@
 
 ## Objectifs et périmètre
 
-Préserver la confidentialité des données, authentifier les utilisateurs avec deux facteurs, contrôler les autorisations côté serveur et ne jamais conserver un mot de passe soumis à l'évaluation. Le socle prépare les protections ; les parcours métier ne sont pas encore disponibles. Les tests du socle ne constituent pas un audit de sécurité complet.
+Préserver la confidentialité des données, authentifier les utilisateurs avec deux facteurs, contrôler les autorisations côté serveur et ne jamais conserver un mot de passe soumis à l'évaluation. Les parcours métier sont intégrés et validés localement (504 tests rapportés). Cela ne constitue pas un audit de sécurité complet.
 
 ## Protections communes
 
-| Risque | Mécanisme | État du socle |
+| Risque | Mécanisme | État intégré |
 |---|---|---|
-| Vol des mots de passe des comptes | Argon2id avec sel aléatoire | Utilitaire disponible |
-| Vol des secrets MFA | Fernet, clé distincte hors Git | Utilitaire disponible |
-| CSRF | Flask-WTF / CSRFProtect | Global, formulaires à raccorder |
-| Force brute | Flask-Limiter | Extension initialisée ; limites métier à appliquer |
-| Injection SQL | ORM SQLAlchemy et paramètres | Modèle disponible ; requêtes métier à contrôler |
-| XSS | Échappement Jinja2 et CSP | Configuration commune ; templates futurs à contrôler |
+| Vol des mots de passe des comptes | Argon2id avec sel aléatoire | Utilisé par les parcours réels |
+| Vol des secrets MFA | Fernet, clé distincte hors Git | Utilisé par les parcours réels |
+| CSRF | Flask-WTF / CSRFProtect | Global, formulaires POST protégés |
+| Force brute | Flask-Limiter | Quotas appliqués aux routes |
+| Injection SQL | ORM SQLAlchemy et paramètres | ORM et projections de lecture administrative |
+| XSS | Échappement Jinja2 et CSP | CSP et templates locaux |
 | Clickjacking | X-Frame-Options DENY et frame-ancestors none | En-têtes communs |
 | Mise en cache des secrets | Cache-Control: no-store | Appliqué aux réponses |
-| Accès non autorisé | Flask-Login et RBAC | Chargeur disponible ; permissions métier à implémenter |
-| Exposition de secrets | Variables d'environnement, erreurs génériques | Configuration commune ; journalisation métier à contrôler |
+| Accès non autorisé | Flask-Login et RBAC | Session serveur et décorateurs RBAC |
+| Exposition de secrets | Variables d'environnement, erreurs génériques | Erreurs génériques et tests de confidentialité |
 
 ## Hachage et chiffrement
 
@@ -27,13 +27,20 @@ Préserver la confidentialité des données, authentifier les utilisateurs avec 
 
 ## Authentification, MFA et sessions
 
-Le socle utilise des cookies HttpOnly, SameSite=Lax, Secure en HTTPS, et Flask-Login avec session_protection=strong. La durée configurée est de 30 minutes pour une session permanente. Cela ne prouve pas encore que toutes les sessions expirent ou sont révoquées correctement.
+Cookies HttpOnly, SameSite=Lax et Secure en HTTPS ; Flask-Login en mode strong hors tests. Le premier facteur crée une session PENDING de 5 minutes. Le TOTP (6 chiffres, période courante de 30 secondes) est obligatoire : consommation atomique de la session partielle, enregistrement du dernier pas accepté, création d'une session AUTHENTICATED de 30 minutes absolues, puis `login_user`. Les jetons aléatoires sont hachés en SHA-256 dans `auth_sessions`. Le cookie Flask est signé, non chiffré ; jamais de mot de passe ou de secret MFA en clair dans le cookie. Pas de remember-me.
 
-À implémenter : authentification partielle de 5 minutes, contrôle de l'état du compte, activation MFA après premier TOTP correct, vérification TOTP avec protection atomique contre le rejeu, limitation par IP et compte/session, nettoyage de session, login_user uniquement après deux facteurs, déconnexion POST/CSRF, révocation durable après désactivation/réactivation. Les cookies Flask sont signés et lisibles côté client ; ne jamais y placer de secrets. Pas de remember-me.
+Le chargeur exige une session serveur valide et un compte actif avec MFA. Le RBAC refuse les marqueurs partiels, les rôles inconnus et les opérations ADMIN effectuées par USER. La déconnexion POST révoque les sessions présentées par le navigateur. La désactivation administrative incrémente `auth_epoch` et révoque toutes les sessions du compte dans la même transaction. Une réactivation incrémente aussi la version et ne restaure pas de jeton. La création PENDING vérifie atomiquement le statut, le hash et la version du compte ; une preuve antérieure à un changement de statut est rejetée. Une opération déjà autorisée et en cours ne peut pas être annulée rétroactivement.
 
 ## Limitation des requêtes
 
-`app/extensions.py::limiter` utilise l'adresse IP distante. Stockage `memory://` pour le développement local monoprocessus. Les propositions sont 5 tentatives/minute pour inscription, connexion et MFA, 30 requêtes/minute pour évaluation. Le décorateur doit être appliqué aux routes réelles ; prévoir des contrôles supplémentaires par compte pour l'authentification et traiter les 429. Un stockage partagé est nécessaire pour une limitation cohérente entre plusieurs processus. Ne pas faire confiance aux en-têtes de proxy sans configuration explicite.
+| Route / groupe | Quota POST |
+|---|---|
+| Inscription | 5/minute par IP |
+| Connexion | 5/minute par IP et 10/15 minutes par email normalisé haché |
+| MFA setup + verify (quota partagé) | 5/minute par IP et 10/15 minutes par compte pour une session partielle valide |
+| Évaluation | 30/minute par IP |
+
+Corps HTTP limité à 16 Kio. Stockage `memory://`, stratégie fenêtre fixe ; les compteurs disparaissent au redémarrage. Prévoir un stockage partagé en multiprocessus et un frontal de confiance pour la détermination de l'IP. Ne pas faire confiance à des en-têtes de proxy arbitraires.
 
 ## En-têtes et erreurs
 
@@ -54,3 +61,8 @@ Tester les accès directs, la CSRF, les tentatives de contournement MFA, le reje
 `run_local.py` lie le serveur de développement à 127.0.0.1 exclusivement, sans TLS ni débogueur, et désactive l'attribut Secure du cookie de session uniquement pour son processus. HttpOnly, SameSite=Lax, expiration, révocation, CSRF, MFA et RBAC ne changent pas. HTTP ne chiffre pas le transport : utiliser uniquement des données de test, jamais de service exposé au réseau.
 
 `WTF_CSRF_ENABLED=True` et `WTF_CSRF_SSL_STRICT=True` sont explicites dans le socle. Le jeton CSRF est obligatoire en HTTP comme en HTTPS. En HTTPS, Flask-WTF exige aussi un Referer de même origine ; la politique `same-origin` permet ce référent sans le transmettre aux sites tiers. HSTS n'est envoyé que pour une requête reconnue comme HTTPS. En déploiement, configurer TLS, Secure et le frontal de confiance comme indiqué dans le guide d'installation. Ces paramètres ne mettent pas en place un déploiement réel.
+
+
+## Provisionnement ADMIN et limites restantes
+
+`create-admin` est réservé au terminal autorisé : même validation et hachage que l'inscription, saisie masquée confirmée, doublon refusé sans promotion, MFA obligatoire. L'inscription publique impose USER. Aucun mécanisme de récupération MFA ou de rotation de clé n'est livré. L'étape 04, le TLS réel et la sécurité d'exploitation doivent être validés séparément. Voir [Bilan](BILAN_ETAPE_03.md).

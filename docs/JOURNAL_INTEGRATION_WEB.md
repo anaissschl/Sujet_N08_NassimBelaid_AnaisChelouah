@@ -33,8 +33,8 @@ Les échecs se répartissaient en 42 différences de comportement HTTP (302 au l
 | 3.3.4 — Révocation administrative et concurrence | Validée par les tests automatisés | 477 réussis, aucun échec, selon le retour local. Migration de la base de développement et essais manuels à confirmer séparément. |
 | 3.3.5 — HTTP local, HTTPS futur et CSRF | Validée par les tests automatisés | 483 réussis, aucun échec, selon le retour local. |
 | 3.3.6 — Validation fonctionnelle complète | Validée par les tests automatisés | Tous les tests réussis selon le retour utilisateur (suite attendue de 498 cas). |
-| 3.3.7 — Harmonisation des interfaces | Correctif préparé, à valider | 504 cas attendus ; recette navigateur réelle à effectuer. |
-| 3.3.8 — Documentation et finalisation | À faire | Synchroniser les contrats, guides et résultats communs. |
+| 3.3.7 — Harmonisation des interfaces | Validée | 504 tests réussis et recette graphique réelle confirmée le 4 décembre 2026. |
+| 3.3.8 — Documentation et finalisation | Correctif documentaire préparé | Aucun changement de code ; commit et fusion à confirmer. |
 
 ## 3. Phase 3.3.1 — Audit du code fusionné
 
@@ -452,3 +452,83 @@ Conserver la charte bleue et blanche existante et le travail visuel des deux mem
 Compilation des templates Jinja et analyse syntaxique Python/CSS réussies. Une prévisualisation Chromium hors ligne a rendu 11 états de templates à 320, 375, 768 et 1440 px (44 contrôles) avec contexte et champs fictifs ; après correction du débordement de la page admin, aucun débordement horizontal global détecté et lien d'évitement fonctionnel. Les CSS ont été intégrées uniquement dans la copie de prévisualisation hors ligne, les scripts et les icônes externes au document n'y ont pas été exécutés/chargés ; aucun style inline n'a été ajouté dans le projet. Le navigateur de préparation bloque les navigations HTTP locales, et Flask/PyOTP ne sont pas installés. Ce contrôle ne prouve pas le fonctionnement de l'application Flask ni de la CSP réelle, du dialogue JS ou de l'accessibilité complète.
 
 Exécuter `python -m pytest tests/test_ui_harmonization.py -q` (6 cas), puis `python -m pytest tests -q` (504 cas attendus) et effectuer la recette visuelle sur l'application réelle. Aucun changement de services Python, JavaScript, base, secrets, HTTPS/CSRF, RBAC, MFA, modèle IA ou dépendances.
+
+
+**Validation 3.3.7 :** l'utilisateur confirme les 504 tests réussis et la recette graphique réelle le 4 décembre 2026. Aucun relevé détaillé de durée, SHA ou mesures par écran n'a été fourni.
+
+## 13. Phase 3.3.8 — Documentation et finalisation
+
+**Commit proposé :** `docs(web): finalize step 03 and prepare AI integration` (SHA à renseigner après commit).
+
+### Objectif et décision
+
+Synchroniser les documents avec les sources du ZIP fusionné et les correctifs validés 3.3.2 à 3.3.7 (version révisée HTTP local pour 3.3.5). Conserver les rapports des lots individuels comme historique, avec un avertissement explicite. Les références actuelles sont le bilan, les contrats, la sécurité et les tests. Aucun code, modèle, dépendance, test ou fichier de configuration modifié.
+
+### Fichiers et justification
+
+| Fichier | Modification et pourquoi |
+|---|---|
+| `README.md` | Avancement réel, démarrage local, index documentaire et limites ; évite de présenter le web comme non réalisé. |
+| `docs/ARCHITECTURE_WEB.md` | Factory, routes et dépendances intégrées, deux tables, lanceur local et commandes ; remplace la description future des modules. |
+| `docs/AUTH_SECURITY_TESTS_WEB.md` | Ajoute un avertissement de portée historique et des liens vers les contrats finaux ; conserve les détails originaux du lot. |
+| `docs/AUTH_WEB.md` | Ajoute un avertissement de portée historique et des liens vers les contrats finaux ; conserve les détails originaux du lot. |
+| `docs/BILAN_ETAPE_03.md` | Nouveau bilan : périmètre livré, preuves, limites, checklist de clôture et préparation IA. |
+| `docs/CONTRATS_WEB.md` | Route de confirmation, marqueurs MFA, durée et révocation, fichiers CSS et catalogue IA futur. |
+| `docs/DATABASE_WEB.md` | Schéma complet AuthSession et contraintes ; précise les validations applicatives. |
+| `docs/DESIGN_WEB.md` | Ajoute la confirmation de la recette graphique réelle. |
+| `docs/DEVELOPPEMENT_WEB.md` | Historique de fusion et procédure prudente de clôture Git / nouvelle branche IA. |
+| `docs/GUIDE_REPRISE_BINOME.md` | Reprise à partir du web intégré, installation, migration, tests, utilisation et passage à l’IA. |
+| `docs/INSTALLATION_WEB.md` | Branche à confirmer, sauvegarde avant migration et référence finale ; conserve le HTTP local et le provisionnement sécurisé. |
+| `docs/INTEGRATION_IA.md` | Plan étape 04, compatibilité de versions, configuration de prudence et catalogue ; ne touche pas à l’IA. |
+| `docs/JOURNAL_INTEGRATION_WEB.md` | Ajoute la validation de 3.3.7 et la présente entrée sans supprimer l’historique. |
+| `docs/LOGOUT_WEB.md` | Ajoute un avertissement de portée historique et des liens vers les contrats finaux ; conserve les détails originaux du lot. |
+| `docs/MFA_REPLAY_WEB.md` | Ajoute un avertissement de portée historique et des liens vers les contrats finaux ; conserve les détails originaux du lot. |
+| `docs/MFA_VERIFICATION_WEB.md` | Ajoute un avertissement de portée historique et des liens vers les contrats finaux ; conserve les détails originaux du lot. |
+| `docs/MFA_WEB.md` | Ajoute un avertissement de portée historique et des liens vers les contrats finaux ; conserve les détails originaux du lot. |
+| `docs/PROFILE_WEB.md` | Ajoute un avertissement de portée historique et des liens vers les contrats finaux ; conserve les détails originaux du lot. |
+| `docs/RATE_LIMIT_WEB.md` | Ajoute un avertissement de portée historique et des liens vers les contrats finaux ; conserve les détails originaux du lot. |
+| `docs/RECETTE_FONCTIONNELLE_WEB.md` | Enregistre les validations globales sans inventer de résultats par scénario. |
+| `docs/SECURITE_WEB.md` | Protections réellement actives, quotas, révocation, CLI et limites de déploiement. |
+| `docs/SESSIONS_LIFECYCLE_WEB.md` | Remplace l’exemple de désactivation antérieur à auth_epoch par le contrat réel et ses tests. |
+| `docs/SESSIONS_WEB.md` | Résumé actuel des deux états, jetons et version de compte. |
+| `docs/TESTS_WEB.md` | Résultats par jalon, inventaire des familles, isolation et limites des preuves. |
+| `docs/evaluation-rbac/ADMINISTRATION.md` | Raccordement réel de la révocation, version de compte et maintien du refus sécurisé. |
+| `docs/evaluation-rbac/CONFIDENTIALITE_ET_SECURITE.md` | Révocation intégrée et intégrité des deux tables. |
+| `docs/evaluation-rbac/GUIDE_INTEGRATION.md` | Identifie clairement le rapport historique à 240 tests et renvoie vers la référence intégrée ; conserve les preuves initiales du binôme. |
+| `docs/evaluation-rbac/RBAC_ET_NAVIGATION.md` | Actualise les marqueurs partiels, réponses HTTP et formulaire de déconnexion. |
+| `docs/evaluation-rbac/README.md` | Identifie clairement le rapport historique à 240 tests et renvoie vers la référence intégrée ; conserve les preuves initiales du binôme. |
+| `docs/evaluation-rbac/TESTS_ET_VALIDATION.md` | Identifie clairement le rapport historique à 240 tests et renvoie vers la référence intégrée ; conserve les preuves initiales du binôme. |
+| `web/README.md` | Démarrage, CLI ADMIN, simulation et référence à 504 tests ; retire les anciennes hypothèses du socle. |
+
+### Validation et limites
+
+Base confirmée : 504 tests et recette graphique réelle. Cette phase est documentaire : vérification de l'intégrité du correctif et des liens locaux, sans exécution indépendante de Flask. Les fichiers historiques peuvent mentionner des tâches autrefois en attente ; le bandeau délimite leur périmètre. Aucune durée, couverture, recette HTTPS réelle ou SHA final n'est inventé. La migration sur les bases locales et les résultats détaillés de recette fonctionnelle ne sont pas documentés séparément.
+
+Installer le correctif, vérifier les modifications Markdown, exécuter la suite si nécessaire pour contrôler la version finale, puis effectuer le commit et le push. Confirmer la branche de référence et la fusion en binôme avant de créer une branche de travail IA. Le choix de prudence et les versions d'inférence restent à confirmer à l'étape 04. Aucun fichier `ai/` modifié.
+
+
+## Complément documentaire après 3.3.8 — Regroupement du lot auth/MFA
+
+Commit proposé : `docs(web): organize auth and MFA documentation`.
+
+Objectif : adopter une structure symétrique à `docs/evaluation-rbac/` et faciliter la consultation du travail de chacun. Les dix documents suivants sont déplacés de `docs/` vers `docs/auth-mfa/` sans changement de fond. Les anciens chemins des entrées précédentes décrivent l'état du dépôt à la date de chaque phase et sont volontairement conservés.
+
+| Fichier | Modification et justification |
+|---|---|
+| `AUTH_WEB.md` | Déplacement vers `docs/auth-mfa/`; liens relatifs vers les références communes adaptés. |
+| `MFA_WEB.md` | Déplacement vers `docs/auth-mfa/`; liens relatifs vers les références communes adaptés. |
+| `MFA_VERIFICATION_WEB.md` | Déplacement vers `docs/auth-mfa/`; liens relatifs vers les références communes adaptés. |
+| `MFA_REPLAY_WEB.md` | Déplacement vers `docs/auth-mfa/`; liens relatifs vers les références communes adaptés. |
+| `SESSIONS_WEB.md` | Déplacement vers `docs/auth-mfa/`; liens relatifs vers les références communes adaptés. |
+| `SESSIONS_LIFECYCLE_WEB.md` | Déplacement vers `docs/auth-mfa/`; contenu inchangé. |
+| `PROFILE_WEB.md` | Déplacement vers `docs/auth-mfa/`; liens relatifs vers les références communes adaptés. |
+| `LOGOUT_WEB.md` | Déplacement vers `docs/auth-mfa/`; liens relatifs vers les références communes adaptés. |
+| `RATE_LIMIT_WEB.md` | Déplacement vers `docs/auth-mfa/`; liens relatifs vers les références communes adaptés. |
+| `AUTH_SECURITY_TESTS_WEB.md` | Déplacement vers `docs/auth-mfa/`; liens relatifs vers les références communes adaptés. |
+| `docs/auth-mfa/README.md` | Index du lot et renvois vers les documents communs et le lot évaluation/RBAC. |
+| `README.md` | Ajoute les deux index de lots pour faciliter la navigation. |
+| `web/README.md` | Ajoute les liens vers les deux dossiers de documentation. |
+| `docs/DATABASE_WEB.md` | Actualise le lien vers le cycle de vie des sessions. |
+| `docs/JOURNAL_INTEGRATION_WEB.md` | Trace la réorganisation et conserve l'historique. |
+
+Les guides communs, notamment `GUIDE_REPRISE_BINOME.md`, restent à la racine de `docs/`. Aucun code, test, schéma, modèle IA ni règle de sécurité n'est modifié. La référence de validation reste les 504 tests annoncés réussis et la recette graphique validée ; aucune nouvelle exécution de tests applicatifs n'est revendiquée pour cette réorganisation.

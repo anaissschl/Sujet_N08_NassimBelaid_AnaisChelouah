@@ -4,7 +4,7 @@ L’authentification établit l’identité. L’autorisation décide ce que cet
 
 ## Du compte à la décision
 
-[Flask-Login](../../web/app/extensions.py) utilise `load_user` pour charger un identifiant valide en base. Il renvoie une identité anonyme si le compte manque ou est désactivé. La session partielle prévue par les [contrats](../CONTRATS_WEB.md) est signalée par `pending_user_id` ou `pending_auth_at`. La présence d’un seul marqueur suffit pour refuser un accès privé, même si Flask-Login fournit déjà une identité.
+[Flask-Login](../../web/app/extensions.py) utilise `load_user` pour charger un identifiant valide en base. Il renvoie une identité anonyme si le compte manque ou est désactivé. La session partielle est signalée par `pending_user_id`, `pending_auth_at` ou `pending_session_token` ; le chargeur exige une session serveur complète valide. La présence d’un seul marqueur suffit pour refuser un accès privé, même si Flask-Login fournit déjà une identité.
 
 | Fonction dans [permissions.py](../../web/app/security/permissions.py) | Rôle |
 |---|---|
@@ -15,14 +15,14 @@ L’authentification établit l’identité. L’autorisation décide ce que cet
 
 | État | Lien Évaluation | GET/POST Évaluation | Lien Administration | Routes Administration |
 |---|---|---|---|---|
-| Visiteur | Absent | `401` sur cette branche | Absent | `401` |
+| Visiteur | Absent | GET : 302 ; POST : 401 | Absent | GET : 302 ; POST : 401 |
 | MFA partielle | Absent | `401` | Absent | `401` |
 | USER actif et authentifié | Visible | Autorisé | Absent | `403` |
 | ADMIN actif et authentifié | Visible | Autorisé | Visible | Autorisé |
-| Compte désactivé ou introuvable | Absent | `401` | Absent | `401` |
+| Compte désactivé ou introuvable | Absent | GET : 302 ; POST : 401 | Absent | GET : 302 ; POST : 401 |
 | Rôle inconnu | Absent | `403` | Absent | `403` |
 
-Les statuts de cette matrice décrivent la décision RBAC. Un POST peut être intercepté plus tôt par CSRF, la taille maximale ou le limiteur. Pour une identité non authentifiée ou inactive, le décorateur délègue au comportement `login_manager.unauthorized()`. Aujourd’hui il donne `401`. Si le lot auth configure une redirection vers sa connexion, la destination et les paramètres de retour devront être validés lors de l’intégration.
+Les statuts de cette matrice décrivent la décision RBAC. Un POST peut être intercepté plus tôt par CSRF, la taille maximale ou le limiteur. Pour une identité non authentifiée ou inactive, le décorateur délègue au comportement `login_manager.unauthorized()`. Après intégration il redirige en 302 les GET/HEAD vers `/auth/login` sans `next` ni flash et refuse les POST en 401. Une session mixte nettoyée suit la règle anonyme. Les marqueurs partiels encore présents imposent 401.
 
 ## Barre de navigation
 
@@ -32,4 +32,4 @@ Le fragment du lot évaluation produit les liens avec `url_for` uniquement en ca
 
 L’absence d’un lien évite une proposition d’action inutile dans l’interface. Les décorateurs portent la décision de sécurité lorsqu’une URL est saisie directement ou qu’une requête est construite hors de l’interface.
 
-Le fragment auth appartient au binôme. Il doit gérer inscription, connexion, MFA, profil et déconnexion. Les assertions concernant le contexte ou le contenu de la barre doivent être revues avec les routes réelles, en particulier le jeton CSRF légitime d’un formulaire POST de déconnexion. Voir le [guide d’intégration](GUIDE_INTEGRATION.md).
+Le fragment auth est intégré : inscription, connexion, MFA, profil et déconnexion. Le jeton CSRF légitime du formulaire POST de déconnexion est autorisé par les tests adaptés en 3.3.3. Les liens privés restent gouvernés par le RBAC. Voir le [guide d’intégration](GUIDE_INTEGRATION.md).

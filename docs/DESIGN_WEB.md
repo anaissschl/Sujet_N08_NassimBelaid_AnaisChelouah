@@ -90,3 +90,8 @@ Tester à 375, 768 et 1440 px, au clavier (focus visible), avec labels et messag
 ### Contrôles à effectuer
 
 Lancer `run_local.py --scenario medium` depuis `web/` et tester 320, 375, 768 et 1440 px dans les outils de développement du navigateur. Vérifier en particulier la navigation ADMIN, le QR MFA, la saisie de code, le champ d'évaluation, le tableau (défilement uniquement interne), la confirmation (Annuler, Échap), le profil et les erreurs. Tester Tab puis Entrée sur le lien d'évitement, les labels/erreurs, et l'affichage/masquage. Vérifier l'absence d'erreurs CSP dans la console et l'absence de mot de passe évalué réaffiché. Utiliser des données fictives. Voir `RECETTE_FONCTIONNELLE_WEB.md`.
+
+
+## Clôture de la recette
+
+La recette graphique réelle et les 504 tests ont été confirmés par l’utilisateur le 4 décembre 2026. Les contrôles décrits ci-dessus restent les critères de reproduction pour les futures modifications.

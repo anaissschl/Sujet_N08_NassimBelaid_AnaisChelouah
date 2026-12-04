@@ -1,5 +1,7 @@
 # Limitation des tentatives — Authentification et MFA
 
+> Document du lot auth/MFA conservé comme historique des tâches. Les nombres de tests intermédiaires et les travaux alors « à réaliser » décrivent la phase d’origine ; les références actuelles sont [Contrats](../CONTRATS_WEB.md), [Sécurité](../SECURITE_WEB.md), [Tests](../TESTS_WEB.md) et [Journal](../JOURNAL_INTEGRATION_WEB.md).
+
 ## Périmètre
 
 Tâche 10, branche `feat/auth-mfa`. Flask-Limiter 4.1.1. Pas de migration ni de dépendance supplémentaire pour le développement local. L'évaluation et l'administration restent sous la responsabilité du module concerné.

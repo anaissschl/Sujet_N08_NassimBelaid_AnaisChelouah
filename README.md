@@ -1,70 +1,61 @@
 # SécuLog
 
-## Présentation
-
-Mini-projet de sécurité logicielle portant sur la conception
-et le développement d'une application web sécurisée pour
-l'évaluation de la robustesse des mots de passe par
-intelligence artificielle.
-
-## Objectifs
-
-- Authentification sécurisée des utilisateurs.
-- Authentification multifacteur (MFA).
-- Contrôle d'accès basé sur les rôles (RBAC).
-- Évaluation de la robustesse par intelligence artificielle.
-- Génération de recommandations personnalisées.
-- Confidentialité des mots de passe évalués.
-
-## Technologies
-
-- Python
-- Flask
-- SQLite / SQLAlchemy
-- HTML, CSS, JavaScript et Bootstrap
-- Argon2id
-- Fernet
-- PyOTP
-- Scikit-learn
-- Random Forest
-- Pytest
+Mini-projet de sécurité logicielle : conception et développement d'une application web sécurisée d'évaluation de la robustesse des mots de passe par intelligence artificielle.
 
 ## Avancement
 
-- [x] Étape 01 : Préparation et analyse des données.
-- [x] Étape 02 : Développement et évaluation du modèle IA.
-- [ ] Étape 03 : Développement de l'application web.
-  - [x] Initialisation de l'architecture commune.
-  - [ ] Authentification, MFA et sessions.
-  - [ ] Évaluation, RBAC et administration.
-  - [ ] Validation fonctionnelle et sécuritaire.
-- [ ] Étape 04 : Intégration du modèle IA.
+- [x] Étape 01 — Préparation et analyse des données.
+- [x] Étape 02 — Entraînement et évaluation du Random Forest.
+- [x] Étape 03 — Application web : inscription, connexion, MFA, sessions, RBAC, évaluation simulée, administration, profil, déconnexion et interfaces harmonisées. **504 tests réussis et recette graphique réelle validée**, selon le retour du binôme (4 décembre 2026).
+- [ ] Étape 04 — Intégration du modèle IA déjà entraîné.
+
+L'étape 03 est terminée dans son périmètre de développement local, sous réserve du commit documentaire et de la fusion finale convenue par le binôme. L'évaluation reste **simulée** : le résultat dépend du scénario choisi, pas du mot de passe. Aucun déploiement HTTPS réel ni audit exhaustif de sécurité n'est revendiqué.
+
+## Démarrage
+
+Sous Windows / PowerShell, depuis la racine, pour une première installation :
+
+```powershell
+python -m venv web/.venv
+.\web\.venv\Scripts\python.exe -m pip install -r web/requirements.txt
+```
+
+Créer `web/.env` avec ses propres clés selon [Installation](docs/INSTALLATION_WEB.md) si le fichier est absent. Ne jamais remplacer les clés existantes. Puis :
+
+```powershell
+cd web
+.\.venv\Scripts\python.exe -m flask --app run init-db
+# Facultatif : créer un nouvel administrateur si nécessaire.
+.\.venv\Scripts\python.exe -m flask --app run create-admin
+.\.venv\Scripts\python.exe run_local.py --scenario medium
+```
+
+Ouvrir http://127.0.0.1:5001. Le lanceur est réservé au développement sur la boucle locale, sans certificat. Utiliser des données fictives. `--scenario weak|medium|strong` sélectionne le résultat simulé ; sans option, le service est indisponible.
+
+## Technologies
+
+Python, Flask, SQLAlchemy/SQLite, Flask-Login, Flask-WTF, Flask-Limiter, Argon2id, Fernet, PyOTP, Jinja2, Bootstrap local, JavaScript natif et Pytest. Partie IA indépendante : scikit-learn, Random Forest et Joblib.
 
 ## Documentation
 
-### Intelligence artificielle
+| Document | Utilité |
+|---|---|
+| [Bilan de l'étape 03](docs/BILAN_ETAPE_03.md) | État final, preuves, limites et critères de clôture |
+| [Guide de reprise](docs/GUIDE_REPRISE_BINOME.md) | Reprendre le projet en binôme |
+| [Installation](docs/INSTALLATION_WEB.md) | Environnement, secrets, base et création ADMIN |
+| [Architecture](docs/ARCHITECTURE_WEB.md) | Modules, responsabilités et flux |
+| [Contrats](docs/CONTRATS_WEB.md) | Routes, rôles, sessions et interface d'évaluation |
+| [Base de données](docs/DATABASE_WEB.md) | Tables et migration auth_epoch |
+| [Sécurité](docs/SECURITE_WEB.md) | Protections et limites |
+| [Design](docs/DESIGN_WEB.md) | Charte et responsive |
+| [Tests](docs/TESTS_WEB.md) et [recette](docs/RECETTE_FONCTIONNELLE_WEB.md) | Validation et reproduction |
+| [Journal d'intégration](docs/JOURNAL_INTEGRATION_WEB.md) | Historique fichier par fichier |
+| [Authentification et MFA](docs/auth-mfa/README.md) | Documentation du lot auth/MFA |
+| [Évaluation et RBAC](docs/evaluation-rbac/README.md) | Documentation du lot évaluation/administration |
+| [Organisation Git](docs/DEVELOPPEMENT_WEB.md) | Travail en binôme et fusion |
+| [Étape 04](docs/INTEGRATION_IA.md) | Préparation de l'intégration IA |
+| [Analyse des données](ai/reports/rapport_eda.md) et [entraînement](ai/reports/rapport_entrainement.md) | Rapports IA |
 
-- [Rapport d'analyse des données](ai/reports/rapport_eda.md)
-- [Rapport d'entraînement](ai/reports/rapport_entrainement.md)
+## Règles impératives
 
-### Application web
-
-- [Guide de démarrage](web/README.md)
-- [Installation](docs/INSTALLATION_WEB.md)
-- [Architecture](docs/ARCHITECTURE_WEB.md)
-- [Base de données](docs/DATABASE_WEB.md)
-- [Sécurité](docs/SECURITE_WEB.md)
-- [Charte graphique](docs/DESIGN_WEB.md)
-- [Contrats techniques](docs/CONTRATS_WEB.md)
-- [Tests](docs/TESTS_WEB.md)
-- [Guide de développement](docs/DEVELOPPEMENT_WEB.md)
-- [Intégration IA](docs/INTEGRATION_IA.md)
-
-## Confidentialité
-
-Les mots de passe soumis à l'évaluation ne doivent jamais
-être enregistrés, journalisés ou conservés.
-
-L'application utilisera exclusivement le modèle Random
-Forest déjà entraîné, sans réentraînement ni utilisation
-de zxcvbn lors de l'inférence.
+Les mots de passe évalués ne sont ni enregistrés, ni journalisés, ni conservés sous forme de hash ou de caractéristiques. Seuls les mots de passe d'authentification sont hachés pour une vérification ultérieure. Le MFA et les permissions restent obligatoires. Aucun réentraînement, aucune utilisation de zxcvbn en inférence web. Ne jamais commiter les secrets, bases locales ou environnements virtuels.

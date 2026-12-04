@@ -1,5 +1,7 @@
 # SécuLog — Protection atomique contre le rejeu (tâche 06)
 
+> Document du lot auth/MFA conservé comme historique des tâches. Les nombres de tests intermédiaires et les travaux alors « à réaliser » décrivent la phase d’origine ; les références actuelles sont [Contrats](../CONTRATS_WEB.md), [Sécurité](../SECURITE_WEB.md), [Tests](../TESTS_WEB.md) et [Journal](../JOURNAL_INTEGRATION_WEB.md).
+
 ## Objectif
 
 Un pas TOTP de 30 secondes ne peut être accepté qu'une fois par compte,

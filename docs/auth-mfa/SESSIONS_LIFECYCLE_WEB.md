@@ -33,28 +33,13 @@ Le hook `discard_invalid_full_cookie()` du blueprint Auth retire les marqueurs d
 
 ## 4. Révocation
 
-`revoke_current_sessions()` révoque uniquement les jetons PENDING/AUTHENTICATED présentés par le navigateur courant. Il ne valide pas une requête HTTP à lui seul et ne réalise ni commit, ni logout, ni nettoyage du cookie. La future route POST de déconnexion (tâche 09) doit assurer le CSRF, appeler cette fonction, effectuer le commit, puis effacer l'identité Flask-Login et la session. Un ancien cookie copié est refusé après révocation effective. Les autres appareils restent connectés.
+`revoke_current_sessions()` révoque uniquement les jetons PENDING/AUTHENTICATED présentés par le navigateur courant. Il ne valide pas une requête HTTP à lui seul et ne réalise ni commit, ni logout, ni nettoyage du cookie. La route POST de déconnexion (tâche 09) assure le CSRF, appelle cette fonction, effectue le commit, puis efface l’identité Flask-Login et la session. Un ancien cookie copié est refusé après révocation effective. Les autres appareils restent connectés.
 
 `revoke_user_sessions(user_id)` révoque toutes les sessions non révoquées du compte, quel que soit leur état. Les deux fonctions sont idempotentes et renvoient le nombre de lignes modifiées. Elles participent à la transaction de l'appelant. Un recul de l'horloge ne doit pas exclure une session de la révocation : `revoked_at` est fixé au maximum de `created_at` et de l'heure courante, pour respecter la contrainte de la table. Une session révoquée demeure inutilisable.
 
 ## 5. Contrat d'intégration administrative (binôme)
 
-Le module admin appartient à `feat/evaluation-rbac`. Après vérification des permissions ADMIN, du CSRF, de la cible USER et du statut souhaité, la désactivation doit intégrer la révocation **dans la même transaction**. Exemple de principe, à adapter au service réel :
-
-```python
-from app.extensions import db
-from app.security.auth_sessions import revoke_user_sessions
-
-try:
-    target.is_active = False
-    revoke_user_sessions(target.id)
-    db.session.commit()
-except Exception:
-    db.session.rollback()
-    raise
-```
-
-La réactivation ne doit jamais annuler les dates de révocation. Tester après fusion : sessions complète et partielle ouvertes avant désactivation, désactivation puis réactivation sans utiliser les anciens cookies entre les deux, refus des deux anciens cookies. Un compte différent doit conserver ses sessions. Le service de révocation est livré, mais la route admin réelle et la concurrence entre une désactivation et une connexion en cours restent à vérifier après intégration. Ne pas présenter cette intégration comme déjà validée.
+Le module admin est intégré. `set_user_active_status()` applique un UPDATE conditionnel sur un USER autorisé et incrémente `auth_epoch` lors de tout changement effectif de statut. En désactivation, il appelle `revoke_user_sessions(user_id)` avant son commit unique ; une exception annule les trois modifications (statut, version, révocations). La réactivation ne restaure jamais un jeton. Les connexions concurrentes utilisent un instantané de version et de hash et une écriture conditionnelle avant création PENDING. Ne pas reproduire le changement de statut par une écriture directe hors de ce service. Les tests `test_admin_session_integration.py` couvrent les révocations réelles, les courses, le rollback et la migration. Phase 3.3.4 : 477 tests réussis rapportés ; référence finale 504.
 
 ## 6. Tests
 

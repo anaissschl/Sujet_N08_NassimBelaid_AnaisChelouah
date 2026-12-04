@@ -10,10 +10,10 @@ Git, Python 3.13.3 (version utilisée lors de l'initialisation), accès au dép�
 git clone <URL_DU_DEPOT>
 cd SecuriteLogicielle-mini-projet
 git fetch origin
-git switch main
+git branch -avv
 ```
 
-Avant fusion du socle, utiliser `feat/web-foundation` plutôt que `main` ; après création des branches individuelles, utiliser la branche attribuée. Ne pas recloner un dépôt déjà présent.
+Sélectionner la branche de clôture de l’étape 03 confirmée par le binôme (voir [Guide de reprise](GUIDE_REPRISE_BINOME.md)), puis `git pull --ff-only`. Ne pas recloner un dépôt déjà présent.
 
 ## 2. Installer l'environnement web
 
@@ -61,6 +61,8 @@ Si `.env` existe, vérifier les variables sans afficher leurs valeurs dans un te
 
 ## 4. Initialiser et démarrer
 
+Si une base existe, arrêter le serveur et faire une sauvegarde SQLite avant `init-db`. La migration 3.3.4 ajoute `auth_epoch` si nécessaire et révoque les sessions héritées une seule fois ; elle conserve les comptes. Voir [Base de données](DATABASE_WEB.md).
+
 ```powershell
 cd web
 python -m flask --app run init-db
@@ -68,7 +70,7 @@ python -m pytest tests -q
 python run_local.py --scenario medium
 ```
 
-Base locale : `web/instance/app.sqlite3`. Adresse : http://127.0.0.1:5001. Arrêt : Ctrl+C. Le serveur intégré ne doit pas être exposé publiquement.
+Référence finale de la suite : 504 tests réussis, selon la validation locale du 4 décembre 2026. Base locale : `web/instance/app.sqlite3`. Adresse : http://127.0.0.1:5001. Arrêt : Ctrl+C. Le serveur intégré ne doit pas être exposé publiquement.
 
 ## 5. Diagnostic
 
@@ -77,7 +79,7 @@ Base locale : `web/instance/app.sqlite3`. Adresse : http://127.0.0.1:5001. Arrê
 | Module introuvable | Vérifier l'interpréteur et réinstaller les dépendances web |
 | SECRET_KEY is missing | Vérifier que `web/.env` contient une clé locale |
 | MFA_ENCRYPTION_KEY is missing / invalid | Vérifier la variable et son format Fernet, sans afficher la clé |
-| no such table: users | Exécuter init-db depuis web/ |
+| no such table: users / no such column: users.auth_epoch | Sauvegarder la base existante puis exécuter init-db depuis web/ |
 | Missing user_loader | Vérifier la présence du chargeur réel dans extensions.py |
 | Port 5001 occupé | `python run_local.py --port 5002 --scenario medium` |
 | CSS absent | Vérifier les ressources locales et les réponses HTTP dans le navigateur |

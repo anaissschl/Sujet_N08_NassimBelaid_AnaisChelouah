@@ -1,6 +1,6 @@
 # Préparation de l'intégration IA — étape 04
 
-Ce document décrit les contraintes et le travail futur. Il ne réalise aucune intégration et ne modifie pas les fichiers IA.
+L’étape 03 est validée localement à 504 tests. Ce document décrit les contraintes et le travail futur. Il ne réalise aucune intégration et ne modifie pas les fichiers IA.
 
 ## Fichiers obligatoires
 
@@ -50,3 +50,16 @@ Le rapport d'entraînement fourni indique sur le test final une accuracy de 68,5
 ## Validation future
 
 Comparer les réponses du web à celles du pipeline original sur des entrées synthétiques, vérifier les trois classes, le seuil, le contrôle de prudence, la limite de longueur, les recommandations et l'absence de conservation des valeurs. Les tests de l'étape 03 ne valident pas cette intégration.
+
+
+## Plan de reprise proposé pour l’étape 04
+
+1. Vérifier la branche de référence, le commit de clôture et les 504 tests. Créer une branche dédiée après accord du binôme.
+2. Examiner les quatre fichiers IA réels, les dépendances web et IA, ainsi que `modules/evaluation/{services,forms,routes}.py`, `run_local.py`, la configuration et les tests de confidentialité.
+3. Vérifier la compatibilité de l'artefact exporté (Python 3.14.0 / scikit-learn 1.9.1 déclarés) avec un environnement d'inférence reproductible ; ne pas réentraîner ni désérialiser un fichier non fiable. Ne pas installer aveuglément toutes les dépendances d'entraînement dans le web.
+4. Confirmer en binôme le choix `use_safety_control=false` constaté dans `model_config.json` avant intégration : le pipeline inclut le mécanisme de prudence mais la version exportée le désactive. Ne pas activer silencieusement le défaut True d'`inference.py` ; tout changement de politique exige une décision et une validation explicites.
+5. Intégrer un adaptateur qui appelle la fonction existante et convertit uniquement la sortie attendue. Adapter le catalogue de recommandations au backend réel (les chaînes du simulateur et d'`inference.py` diffèrent). Ne pas accepter arbitrairement toutes les chaînes.
+6. Tester parité avec l'inférence originale, trois classes, longueur de 72 caractères Python, Unicode et espaces, erreurs de chargement, absence de résultat fictif en cas d'échec, intégrité des tables, cookies, journaux et réponses. Ne pas réduire les garanties de l'étape 03.
+7. Mettre à jour les instructions de lancement et la documentation ; le mode final ne doit plus dépendre de `--scenario`. Les tests existants du simulateur seront traités explicitement, sans suppression aveugle des vérifications de sécurité.
+
+Aucun de ces travaux n'est effectué par la phase 3.3.8. Les rapports scientifiques et l'artefact entraîné sont conservés sans modification.
