@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% from "components/logout_form.html" import logout_form %}
+{% block title %}Mon profil — SécuLog{% endblock %}
+{% block styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/profile.css') }}">
+{% endblock %}
+{% block content %}
+{% macro glyph(kind) %}
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+{% if kind == 'shield' %}<path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11z"/><path d="m9 12 2 2 4-4"/>
+{% elif kind == 'key' %}<circle cx="8" cy="8" r="4"/><path d="m11 11 9 9m-3-3 3-3m-6 0 3-3"/>
+{% elif kind == 'phone' %}<rect x="6" y="2" width="12" height="20" rx="3"/><path d="m9 11 2 2 4-4M11 18h2"/>
+{% elif kind == 'clock' %}<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
+{% elif kind == 'user' %}<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>
+{% elif kind == 'lock' %}<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V6a4 4 0 0 1 8 0v4m-4 5v2"/>
+{% endif %}
+</svg>
+{% endmacro %}
+<section class="profile-shell" aria-labelledby="profile-title">
+    <div class="profile-topline">
+        <div><a href="{{ url_for('index') }}">Accueil</a><span aria-hidden="true"> / </span><span>Mon profil</span></div>
+        <span class="profile-kicker">ESPACE PERSONNEL</span>
+    </div>
+    <header class="profile-hero">
+        <div class="profile-hero-content">
+            <div class="profile-hero-label">{{ glyph('shield') }} PASSEPORT DE SÉCURITÉ</div>
+            <h1 id="profile-title">Mon profil</h1>
+            <p>Retrouvez votre identité numérique et les protections qui sécurisent votre accès à SécuLog.</p>
+        </div>
+        <div class="profile-hero-art" aria-hidden="true">
+            <div class="profile-orbit profile-orbit-outer"></div><div class="profile-orbit profile-orbit-inner"></div>
+            <div class="profile-shield">{{ glyph('shield') }}</div><span class="profile-orbit-dot"></span>
+        </div>
+    </header>
+    <div class="profile-grid">
+        <article class="profile-card profile-identity" aria-labelledby="identity-title">
+            <div class="profile-card-label">01 / IDENTITÉ</div>
+            <div class="profile-identity-head">
+                <div class="profile-avatar" aria-hidden="true">{{ account.username[:2]|upper }}</div>
+                <div class="profile-identity-name">
+                    <h2 id="identity-title">{{ account.username }}</h2>
+                    <span class="profile-role">{{ 'Administrateur' if account.role == 'ADMIN' else 'Utilisateur' }}</span>
+                </div>
+            </div>
+            <dl class="profile-details">
+                <div><dt>Nom d'utilisateur</dt><dd>{{ account.username }}</dd></div>
+                <div><dt>Adresse email</dt><dd>{{ account.email }}</dd></div>
+                <div><dt>Rôle du compte</dt><dd>{{ account.role }}</dd></div>
+                <div><dt>Membre depuis</dt><dd><time datetime="{{ account.created_at.isoformat() }}Z">{{ account.created_at.strftime('%d/%m/%Y') }}</time></dd></div>
+                <div><dt>État du compte</dt><dd><span class="profile-state"><span aria-hidden="true"></span>{{ 'Compte actif' if account.is_active else 'Compte inactif' }}</span></dd></div>
+            </dl>
+            <p class="profile-readonly">{{ glyph('lock') }} Informations en lecture seule.</p>
+        </article>
+        <article class="profile-card profile-security" aria-labelledby="security-title">
+            <div class="profile-card-label">02 / PROTECTIONS</div>
+            <h2 id="security-title">Votre sécurité</h2>
+            <p class="profile-muted">Les mécanismes qui protègent votre compte.</p>
+            <div class="profile-protection">
+                <div class="profile-icon">{{ glyph('key') }}</div>
+                <div><h3>Mot de passe</h3><p>Vérifié lors de la connexion, protégé par Argon2id.</p></div>
+                <span class="profile-check">Vérifié</span>
+            </div>
+            <div class="profile-protection">
+                <div class="profile-icon">{{ glyph('phone') }}</div>
+                <div><h3>Double authentification</h3><p>Code temporaire TOTP à usage unique.</p></div>
+                <span class="profile-check">{{ 'MFA activé' if account.mfa_enabled else 'Non activé' }}</span>
+            </div>
+            <div class="profile-protection">
+                <div class="profile-icon">{{ glyph('shield') }}</div>
+                <div><h3>Contrôle des accès</h3><p>Permissions déterminées par le rôle de votre compte.</p></div>
+                <span class="profile-check">RBAC</span>
+            </div>
+            <div class="profile-tip">{{ glyph('lock') }} <p>Ne partagez jamais vos codes TOTP, même avec une personne affirmant faire partie de l'équipe SécuLog.</p></div>
+        </article>
+        <article class="profile-card profile-session" aria-labelledby="session-title">
+            <div class="profile-session-heading">
+                <div class="profile-icon">{{ glyph('clock') }}</div>
+                <div><div class="profile-card-label">03 / SESSION EN COURS</div><h2 id="session-title">Accès authentifié</h2></div>
+            </div>
+            <dl class="profile-session-dates">
+                <div><dt>Ouverture de la session</dt><dd><time datetime="{{ access.created_at.isoformat() }}Z">{{ access.created_at.strftime('%d/%m/%Y · %H:%M') }} UTC</time></dd></div>
+                <div><dt>Expiration au plus tard</dt><dd><time datetime="{{ access.expires_at.isoformat() }}Z">{{ access.expires_at.strftime('%d/%m/%Y · %H:%M') }} UTC</time></dd></div>
+            </dl>
+            <p class="profile-session-note">Durée maximale : 30 minutes. Une nouvelle authentification est nécessaire après expiration ou révocation.</p>
+            <div class="d-flex flex-wrap align-items-center gap-3 mt-3">
+                {{ logout_form("Fermer cette session", "btn btn-outline-danger d-inline-flex align-items-center gap-2") }}
+                <span class="small text-muted">Les autres appareils restent connectés.</span>
+            </div>
+        </article>
+    </div>
+</section>
+{% endblock %}

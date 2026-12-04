@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Authentification multifacteur — SécuLog{% endblock %}
+{% block content %}
+<section class="auth-container" aria-labelledby="mfa-title">
+    <div class="app-card">
+        <div class="feature-icon mx-auto" aria-hidden="true">2FA</div>
+        <h1 id="mfa-title" class="h3 text-center mb-3">{{ 'Vérifier le MFA' if enrolled else 'Configurer le MFA' }}</h1>
+        <p>Mot de passe vérifié. Votre authentification reste incomplète.</p>
+        <p class="text-muted">Cette étape MFA sera disponible lors du prochain développement. Aucun accès privé n'est autorisé pour le moment.</p>
+        <a class="btn btn-outline-primary w-100" href="{{ url_for('auth.login') }}">Retour à la connexion</a>
+    </div>
+</section>
+{% endblock %}

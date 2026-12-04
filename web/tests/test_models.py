@@ -1,5 +1,6 @@
 from argon2 import PasswordHasher
 from cryptography.fernet import Fernet
+
 from app import create_app
 from app.extensions import db, load_user
 from app.models import User, Role
@@ -8,11 +9,11 @@ from app.models import User, Role
 def test_user_model():
 
     app = create_app({
-    "TESTING": True,
-    "SECRET_KEY": "test-only-secret",
-    "MFA_ENCRYPTION_KEY": Fernet.generate_key().decode(),
-    "SQLALCHEMY_DATABASE_URI": "sqlite:///:memory:"
-})
+        "TESTING": True,
+        "SECRET_KEY": "test-only-secret",
+        "MFA_ENCRYPTION_KEY": Fernet.generate_key().decode(),
+        "SQLALCHEMY_DATABASE_URI": "sqlite:///:memory:"
+    })
 
     with app.app_context():
 
@@ -35,10 +36,14 @@ def test_user_model():
         assert user.mfa_enabled is False
         assert user.is_admin is False
 
-        assert load_user(str(user.id)) == user
-        assert load_user("invalid") is None
+        with app.test_request_context():
+            assert load_user(str(user.id)) is None
+            assert load_user("invalid") is None
 
         user.is_active = False
         db.session.commit()
 
-        assert load_user(str(user.id)) is None
+        assert user.is_active is False
+
+        with app.test_request_context():
+            assert load_user(str(user.id)) is None

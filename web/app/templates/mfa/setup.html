@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% from "components/logout_form.html" import logout_form %}
+{% from "components/forms.html" import render_field %}
+{% block title %}Configurer le MFA — SécuLog{% endblock %}
+{% block content %}
+<section class="auth-container" aria-labelledby="mfa-title">
+    <div class="app-card">
+        <div class="feature-icon mx-auto" aria-hidden="true">2FA</div>
+        <h1 id="mfa-title" class="h3 text-center mb-3">Configurer le MFA</h1>
+        <p class="text-muted">Votre mot de passe est vérifié. Configurez maintenant une application d'authentification à deux facteurs.</p>
+        {% if qr %}
+            <ol class="small mb-3">
+                <li>Ouvrez une application compatible TOTP.</li>
+                <li>Ajoutez un compte et scannez ce QR code.</li>
+                <li>Conservez l'entrée SécuLog dans votre application.</li>
+            </ol>
+            <div class="text-center mb-3">
+                <img src="{{ qr }}" alt="QR code de configuration TOTP SécuLog"
+                     class="img-fluid border rounded" width="280" height="280">
+            </div>
+            <details class="border rounded p-3 mb-3">
+                <summary>Impossible de scanner ? Saisir la clé manuellement</summary>
+                <p class="small mt-2 mb-1">Type : temporel (TOTP), SHA-1, 6 chiffres, 30 secondes.</p>
+                <code class="text-break">{{ secret }}</code>
+            </details>
+            <div class="alert alert-warning" role="status">
+                Ne partagez ni le QR code ni la clé. Saisissez le code actuel de votre application pour activer le MFA.
+            </div>
+            <form method="POST" action="{{ url_for('mfa.setup') }}">
+                {{ activation.hidden_tag() }}
+                <input type="hidden" name="action" value="activate">
+                {{ render_field(activation.code, autocomplete="one-time-code") }}
+                <p class="small text-muted">Le code change toutes les 30 secondes.</p>
+                {{ activation.submit(class_='btn btn-primary w-100') }}
+            </form>
+        {% else %}
+            <form method="POST" action="{{ url_for('mfa.setup') }}">
+                {{ form.hidden_tag() }}
+                <input type="hidden" name="action" value="generate">
+                {{ form.submit(class_='btn btn-primary w-100') }}
+            </form>
+        {% endif %}
+        <p class="small text-muted mt-3">La session partielle expire cinq minutes après la connexion. Aucun accès privé n'est autorisé avant validation du MFA.</p>
+        {{ logout_form("Annuler la connexion", "btn btn-outline-secondary w-100 d-inline-flex justify-content-center align-items-center gap-2") }}
+    </div>
+</section>
+{% endblock %}

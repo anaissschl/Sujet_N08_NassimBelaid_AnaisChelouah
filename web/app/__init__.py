@@ -9,7 +9,8 @@ from .extensions import (
     db,
     login_manager,
     csrf,
-    limiter
+    limiter,
+    enable_sqlite_foreign_keys,
 )
 
 from .security.headers import register_security_headers
@@ -76,6 +77,7 @@ def create_app(test_config=None):
 
     # Initialisation des extensions
     db.init_app(app)
+    enable_sqlite_foreign_keys(app)
     login_manager.init_app(app)
     csrf.init_app(app)
     limiter.init_app(app)

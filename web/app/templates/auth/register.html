@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+
+{% from "components/forms.html" import render_field %}
+
+{% block title %}
+Inscription — SécuLog
+{% endblock %}
+
+{% block content %}
+
+<section class="auth-container"
+         aria-labelledby="register-title">
+
+    <div class="app-card">
+
+        <!-- En-tête du formulaire -->
+        <div class="text-center mb-4">
+
+            <div class="feature-icon mx-auto"
+                 aria-hidden="true">
+
+                <svg width="24" height="24"
+                     viewBox="0 0 24 24"
+                     fill="none"
+                     stroke="currentColor"
+                     stroke-width="1.8"
+                     stroke-linecap="round"
+                     stroke-linejoin="round">
+
+                    <circle cx="9" cy="7" r="4"/>
+                    <path d="M2 21v-2a7 7 0 0 1 14 0v2"/>
+                    <path d="M19 8v6"/>
+                    <path d="M16 11h6"/>
+
+                </svg>
+
+            </div>
+
+            <h1 id="register-title" class="h3 mb-2">
+                Créer un compte
+            </h1>
+
+            <p class="text-muted mb-0">
+                Rejoignez SécuLog et accédez
+                à votre espace sécurisé.
+            </p>
+
+        </div>
+
+        <hr class="mb-4">
+
+        <!-- Formulaire d'inscription -->
+        <form method="POST"
+              action="{{ url_for('auth.register') }}">
+
+            {{ form.hidden_tag() }}
+
+            {{ render_field(
+                form.username,
+                autocomplete="username"
+            ) }}
+
+            <p class="small text-muted mt-n2 mb-3">
+                3 à 80 caractères : lettres, chiffres,
+                points, tirets et underscores.
+            </p>
+
+            {{ render_field(
+                form.email,
+                autocomplete="email"
+            ) }}
+
+            {{ render_field(
+                form.password,
+                autocomplete="new-password",
+                reveal=true
+            ) }}
+
+            <p class="small text-muted mb-3">
+                Entre 12 et 128 caractères.
+                Privilégiez un mot de passe long et unique.
+            </p>
+
+            {{ render_field(
+                form.confirm_password,
+                autocomplete="new-password",
+                reveal=true
+            ) }}
+
+            {{ form.submit(
+                class_="btn btn-primary w-100 mt-2"
+            ) }}
+
+        </form>
+
+        <!-- Information sur le MFA -->
+        <div class="border rounded-3 bg-light p-3 mt-4">
+
+            <div class="d-flex align-items-start gap-3">
+
+                <svg width="24" height="24"
+                     class="flex-shrink-0 text-primary"
+                     viewBox="0 0 24 24"
+                     fill="none"
+                     stroke="currentColor"
+                     stroke-width="1.8"
+                     aria-hidden="true">
+
+                    <path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11z"/>
+                    <path d="m9 12 2 2 4-4"/>
+
+                </svg>
+
+                <div>
+
+                    <h2 class="h6 mb-2">
+                        Authentification renforcée
+                    </h2>
+
+                    <p class="small text-muted mb-0">
+                        Lors de votre première connexion,
+                        vous devrez configurer
+                        l'authentification à deux facteurs
+                        pour accéder à votre espace.
+                    </p>
+
+                </div>
+
+            </div>
+
+        </div>
+
+        <!-- Navigation secondaire -->
+        <div class="text-center mt-4">
+
+            <a href="{{ url_for('index') }}"
+               class="small fw-medium">
+                Retour à l'accueil
+            </a>
+            <p class="small mt-2 mb-0">Déjà un compte ? <a href="{{ url_for('auth.login') }}">Se connecter</a></p>
+
+        </div>
+
+    </div>
+
+</section>
+
+{% endblock %}
