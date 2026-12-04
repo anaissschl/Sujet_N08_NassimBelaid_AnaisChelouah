@@ -119,3 +119,5 @@ def user_client(app, user):
 @pytest.fixture
 def admin_client(app, admin):
     return app.test_client(user=admin)
+
+from ai_test_fixtures import ai_reference_cases, fake_ai_service
