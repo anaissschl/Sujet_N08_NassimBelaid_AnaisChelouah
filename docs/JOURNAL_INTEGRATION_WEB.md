@@ -30,7 +30,7 @@ Les échecs se répartissaient en 42 différences de comportement HTTP (302 au l
 | 3.3.1 — Audit du code fusionné | Terminé | Analyse statique ; aucun fichier applicatif modifié. |
 | 3.3.2 — Harmonisation RBAC et authentification | Validée sur la suite attendue | 463 réussis, 6 échecs résiduels prévus, 469 collectés (70,85 s). |
 | 3.3.3 — Adaptation des six autres tests | Correctif préparé, validation à confirmer | Objectif : 469 réussis, aucun échec. |
-| 3.3.4 — Révocation administrative et concurrence | À faire | Vérification réelle de la désactivation, réactivation et des courses concurrentes. |
+| 3.3.4 — Révocation administrative et concurrence | Correctif préparé, validation à confirmer | 8 nouveaux cas ; objectif 477 tests réussis si 3.3.3 est validée. Migration SQLite requise. |
 | 3.3.5 — HTTPS et CSRF | À faire | Résoudre le conflit de politique Referer en conservant CSRF strict. |
 | 3.3.6 — Validation fonctionnelle complète | À faire | Parcours USER et ADMIN réels, création sécurisée d'un administrateur. |
 | 3.3.7 — Harmonisation des interfaces | À faire | Navigation, design et responsive. |
@@ -203,7 +203,7 @@ La politique `Referrer-Policy: no-referrer` n'a pas été modifiée pendant ces 
 |---|---|
 | Architecture RBAC | Conserver les décorateurs et la navigation du lot évaluation/RBAC ; les alimenter avec l'identité auth/MFA réelle. |
 | Authentification | MFA obligatoire avant accès privé ; sessions serveur hachées, expirables et révocables. |
-| Révocation administrative | Même transaction que le changement de statut ; aucune validation définitive de la concurrence à ce stade. |
+| Révocation administrative | Même transaction que le changement de statut ; compteur `auth_epoch` et garde SQL de création PENDING ajoutés en 3.3.4. Tests HTTP de concurrence préparés, résultats à confirmer. |
 | HTTPS et CSRF | Proposer `Referrer-Policy: same-origin` et conserver `WTF_CSRF_SSL_STRICT` ; tests réels à réaliser. |
 | Confidentialité | Aucun stockage, hachage pour stockage, journal applicatif ou réaffichage de la valeur évaluée. Les limites navigateur/proxy restent à examiner. |
 | IA | Conserver le simulateur pour l'étape 03 ; ne pas modifier le modèle, ni intégrer zxcvbn en production. |
@@ -259,3 +259,76 @@ git show <SHA> -- <chemin-du-fichier>
 - Contrats et documents du lot évaluation/RBAC dans `docs/evaluation-rbac/`.
 
 Les SHA des commits de correction et le résultat réel de la phase 3.3.3 n'ont pas encore été communiqués. Ils ne sont donc pas inventés dans ce journal.
+
+
+## 9. Phase 3.3.4 — Révocation administrative et concurrence
+
+**Commit proposé :** `fix(security): secure administrative session revocation`
+**SHA :** à renseigner après commit.
+**État :** correctif préparé ; validation locale à confirmer.
+**Base :** archive 195b278 + correctifs 3.3.2 et 3.3.3 + journal précédent.
+**Périmètre :** 11 fichiers (7 applicatifs dont une migration, 1 fichier de tests et 3 documents).
+
+### 9.1. Pourquoi ce commit ?
+
+Le service du lot administration appelait déjà `revoke_user_sessions(user_id)` avant son commit et révoquait les jetons existants. Cependant, une requête de connexion pouvait vérifier le mot de passe lorsque le compte était actif, puis créer une session PENDING après la désactivation. Une simple relecture du statut ne suffit pas si le compte a entre-temps été réactivé. La solution retenue est une version monotone du statut (`auth_epoch`) et un UPDATE conditionnel qui valide la preuve du premier facteur avant toute création de session, dans la même transaction d'écriture SQLite. Aucun changement du RBAC ou de la politique HTTP 3.3.2.
+
+### 9.2. Fichiers applicatifs
+
+#### `web/app/models/user.py` — modifié
+- Ajout de `auth_epoch`, entier non nul, défaut 0, avec contrainte SQLite vérifiant le type entier et la valeur non négative.
+- Pourquoi : distinguer un compte actif en version 0 du même compte actif en version 2 après désactivation/réactivation. Ce compteur est interne ; il ne contient aucun secret.
+- Impact : migration de la table `users` obligatoire ; pas de nouvelle table. Le rôle, le mot de passe et le secret MFA ne changent pas.
+
+#### `web/app/modules/admin/services.py` — modifié
+- L'UPDATE conditionnel existant incrémente `auth_epoch` dans le même statement que `is_active`. Une répétition sans changement reste sans écriture persistante.
+- Pourquoi : invalider aussi les preuves du premier facteur en cours, même après réactivation.
+- Impact : la logique du binôme, la protection des comptes ADMIN, la résolution du service, la révocation lors de la désactivation et le commit unique sont conservés. En cas d'exception, statut, version et révocation sont annulés ensemble.
+
+#### `web/app/modules/auth/login_service.py` — modifié
+- `authenticate_password()` sélectionne les valeurs scalaires nécessaires et termine la lecture avant Argon2id. Il retourne `VerifiedPassword` (instantané interne immuable, sans repr détaillée) plutôt qu'un objet ORM. Le rehash éventuel est calculé mais pas encore écrit.
+- Pourquoi : éviter de tenir le verrou d'écriture pendant le calcul Argon2id ; conserver la version et le hash réellement vérifiés, même après rollback de la lecture.
+- Impact : normalisation, hash fictif pour les comptes absents, validation Argon2id et politique de rehash conservés. Les hashes de la preuve ne sont pas envoyés au navigateur ni journalisés.
+
+#### `web/app/security/auth_sessions.py` — modifié
+- `start_pending_auth()` reçoit l'instantané sous forme d'arguments nommés. Le premier UPDATE compare ID, activité, version et hash, applique le rehash si nécessaire et retourne l'état MFA courant. Si aucune ligne ne correspond, `PendingAuthRejected` ; sinon révocation du précédent jeton partiel, création PENDING et commit dans la même transaction. Cookie renouvelé après commit seulement.
+- Pourquoi : acquérir le verrou d'écriture SQLite avant la création de session et empêcher l'insertion tardive après un changement de statut. Le statut MFA utilisé pour la redirection provient de cette transaction.
+- Impact : `revoke_user_sessions()` conserve sa signature et l'absence de commit ; les fonctions de vérification des sessions et le service MFA existant ne sont pas réécrits. Une connexion concurrente au rehash peut devoir recommencer si le hash a changé.
+
+#### `web/app/modules/auth/routes.py` — modifié
+- Adapte l'appel au nouveau contrat interne de `authenticate_password()` et `start_pending_auth()`. En cas de preuve obsolète, rollback et même message générique 401 que pour de mauvais identifiants.
+- Pourquoi : ne pas révéler un changement de statut ni autoriser une session avec une preuve périmée. Les redirections internes setup/verify et les quotas ne changent pas.
+
+#### `web/app/security/session_schema.py` — créé
+- Migration SQLite ciblée `upgrade_auth_epoch()`. Si la colonne est absente, ALTER TABLE puis révocation des sessions héritées non révoquées, dans une transaction explicite. La colonne existante rend l'opération sans effet.
+- Pourquoi : `create_all()` seul ne modifie pas une table existante. Les sessions antérieures à la correction sont invalidées par prudence, sans perte de comptes ou de secrets MFA.
+- Impact : arrêter le serveur et sauvegarder la base avant migration ; les utilisateurs devront se reconnecter une seule fois. Pas de nouvelle dépendance. Ne pas traiter la sauvegarde comme un fichier à versionner.
+
+#### `web/app/__init__.py` — modifié
+- `init-db` appelle la migration après `db.create_all()` et affiche un message si une mise à niveau a été effectuée.
+- Pourquoi : fournir une commande unique pour les installations neuves et existantes ; ne pas migrer automatiquement pendant une requête HTTP.
+
+### 9.3. Tests
+
+#### `web/tests/test_admin_session_integration.py` — créé
+- 8 cas sur une base SQLite fichier temporaire, avec clients Flask ordinaires, formulaires CSRF, mot de passe et TOTP réels. Comptes synthétiques préparés en base, sans simuler leur authentification. Horloge TOTP contrôlée, synchronisation de deux requêtes par événements ; aucune écriture SQL de concurrence simulée.
+- Deux sessions complètes et une partielle révoquées par le vrai POST admin ; rejet des anciens cookies après réactivation et nouvelle connexion possible.
+- Répétition du même statut : aucune augmentation de version ni révocation supplémentaire.
+- Connexion suspendue après Argon2id, avant création de session, avec désactivation seule ou désactivation puis réactivation (2 cas).
+- Session PENDING commitée avant désactivation/réactivation mais cookie remis après : jeton durablement refusé.
+- Vérification TOTP suspendue avant consommation du premier facteur, puis désactivation/réactivation : aucune session complète utilisable.
+- Erreur injectée après le vrai service de révocation : rollback du statut, du compteur et des jetons.
+- Migration d'un schéma antérieur : préservation du hash, invalidation des anciennes sessions et idempotence au second `init-db`.
+
+### 9.4. Documents
+
+- `docs/DATABASE_WEB.md` : colonne, tables, contrôle d'identité et procédure de migration ; remplacement des informations obsolètes du socle concernant le schéma et le chargeur.
+- `docs/CONTRATS_WEB.md` : contrat de preuve du premier facteur, version du statut, transaction, refus générique et migration obligatoire.
+- `docs/JOURNAL_INTEGRATION_WEB.md` : présente entrée, état d'avancement et raisons des modifications.
+
+### 9.5. Validation et limites
+
+- Vérifié dans l'environnement de préparation : compilation Python, et essai isolé SQLite/SQLAlchemy de l'ALTER TABLE, de la contrainte et de l'UPDATE RETURNING (y compris MFA faux et refus d'une version ancienne). Les tests Flask ne sont pas exécutables ici faute de dépendances ; aucune validation HTTP ou de concurrence ne doit être déclarée réussie avant exécution locale.
+- Depuis `web/` : ` .\.venv\Scripts\python.exe -m pytest tests/test_admin_session_integration.py -v` (8 attendus), puis ` .\.venv\Scripts\python.exe -m pytest tests -q` (477 attendus sous réserve du résultat de 3.3.3).
+- Résultat réel / durée / SHA : à renseigner. Résultat de 3.3.3 toujours non communiqué au moment de la rédaction.
+- Limites : pas d'annulation d'une opération HTTP déjà autorisée avant désactivation ; la révocation s'applique aux requêtes suivantes et aux nouvelles créations de sessions. Les changements de statut doivent passer par le service administratif. Une panne ou contention SQLite peut produire un refus générique 500, sans session nouvellement créée. Pas de garantie sur d'autres moteurs SQL. Pas de modification du modèle IA ni de la politique HTTPS/CSRF (phase suivante).

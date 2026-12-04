@@ -74,6 +74,17 @@ class User(UserMixin, db.Model):
         server_default=db.true()
     )
 
+    # Version du cycle de vie : invalide un premier facteur vérifié
+    # avant un changement de statut, même après réactivation.
+    auth_epoch = db.Column(
+        db.Integer,
+        db.CheckConstraint("typeof(auth_epoch) = 'integer' AND auth_epoch >= 0",
+                           name="ck_users_auth_epoch"),
+        nullable=False,
+        default=0,
+        server_default="0"
+    )
+
     created_at = db.Column(
         db.DateTime,
         nullable=False,

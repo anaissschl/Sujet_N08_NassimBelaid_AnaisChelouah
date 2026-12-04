@@ -34,28 +34,51 @@ def clear_pending_cookie():
         session.pop(key, None)
 
 
-def start_pending_auth(user):
-    """Créer une session partielle, révoquer la précédente et renouveler le cookie."""
-    now = utc_now()
-    old_hash = hash_session_token(session.get(TOKEN_KEY))
-    old_user_id = session.get("pending_user_id")
-    if old_hash is not None and type(old_user_id) is int:
-        _revoke_token(session.get(TOKEN_KEY), SessionState.PENDING, now,
-                      user_id=old_user_id)
+class PendingAuthRejected(Exception):
+    """Le premier facteur ne correspond plus à l'état courant du compte."""
 
-    token = generate_session_token()
-    user_id = user.id
-    db.session.add(AuthSession(
-        user_id=user_id, token_hash=hash_session_token(token),
-        state=SessionState.PENDING.value, created_at=now,
-        expires_at=now + PENDING_TTL,
-    ))
-    db.session.commit()
-    # Ne jamais conserver un ancien état Flask-Login / CSRF lors du changement.
+
+def start_pending_auth(*, user_id, auth_epoch, password_hash, replacement_hash=None):
+    """Valider l'instantané et créer la session dans une écriture atomique.
+
+    Le premier UPDATE acquiert le verrou d'écriture SQLite. Une désactivation
+    ne peut plus s'intercaler entre ce contrôle et le commit de la session.
+    """
+    try:
+        mfa_enabled = db.session.execute(update(User).where(
+            User.id == user_id,
+            User.is_active.is_(True),
+            User.auth_epoch == auth_epoch,
+            User.password_hash == password_hash,
+        ).values(password_hash=(replacement_hash if replacement_hash is not None
+                                else User.password_hash))
+         .returning(User.mfa_enabled)
+         .execution_options(synchronize_session=False)).scalar_one_or_none()
+        if mfa_enabled is None:
+            raise PendingAuthRejected()
+
+        now = utc_now()
+        old_hash = hash_session_token(session.get(TOKEN_KEY))
+        old_user_id = session.get("pending_user_id")
+        if old_hash is not None and type(old_user_id) is int:
+            _revoke_token(session.get(TOKEN_KEY), SessionState.PENDING, now,
+                          user_id=old_user_id)
+        token = generate_session_token()
+        db.session.add(AuthSession(
+            user_id=user_id, token_hash=hash_session_token(token),
+            state=SessionState.PENDING.value, created_at=now,
+            expires_at=now + PENDING_TTL,
+        ))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        raise
+    # Ne renouveler le cookie qu'après le commit réussi.
     session.clear()
     session["pending_user_id"] = user_id
     session["pending_auth_at"] = int(now.replace(tzinfo=timezone.utc).timestamp())
     session[TOKEN_KEY] = token
+    return mfa_enabled
 
 
 def get_pending_session():

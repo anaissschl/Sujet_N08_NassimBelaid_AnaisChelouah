@@ -1,9 +1,10 @@
 """Vérification du premier facteur, sans créer d'identité Flask-Login."""
 import hashlib
+from dataclasses import dataclass
 
 from email_validator import EmailNotValidError, validate_email
 from flask import request
-from sqlalchemy import select, update
+from sqlalchemy import select
 
 from app.extensions import db
 from app.models import User
@@ -28,24 +29,29 @@ def login_limit_key():
     return hashlib.sha256((email or "invalid-email").encode("utf-8")).hexdigest()
 
 
+@dataclass(frozen=True, slots=True, repr=False)
+class VerifiedPassword:
+    """Instantané interne du premier facteur, jamais placé dans un cookie."""
+    user_id: int
+    auth_epoch: int
+    password_hash: str
+    replacement_hash: str | None
+
+
 def authenticate_password(email, password):
-    """Retourner un compte actif après Argon2id, ou None. Aucun login_user."""
+    """Vérifier Argon2id sans conserver une transaction de lecture ouverte."""
     email = canonical_email(email)
     if email is None or not isinstance(password, str) or not 1 <= len(password) <= 128:
         return None
-    user = db.session.scalar(select(User).where(User.email == email))
-    stored_hash = user.password_hash if user is not None else DUMMY_HASH
+    account = db.session.execute(select(
+        User.id, User.password_hash, User.is_active, User.auth_epoch,
+    ).where(User.email == email)).one_or_none()
+    # Les valeurs sont scalaires et restent stables après rollback. Ne pas
+    # bloquer les écritures SQLite pendant le calcul coûteux Argon2id.
+    db.session.rollback()
+    stored_hash = account.password_hash if account is not None else DUMMY_HASH
     valid = verify_password(stored_hash, password)
-    if user is None or not valid or not user.is_active:
+    if account is None or not valid or not account.is_active:
         return None
-    if needs_rehash(stored_hash):
-        # Mise à jour conditionnelle : ne pas écraser un hash modifié entre-temps.
-        result = db.session.execute(update(User).where(
-            User.id == user.id, User.is_active.is_(True),
-            User.password_hash == stored_hash
-        ).values(password_hash=hash_password(password)))
-        if result.rowcount != 1:
-            db.session.rollback()
-            return None
-    # Le service de session effectue le commit de la transaction.
-    return user
+    replacement = hash_password(password) if needs_rehash(stored_hash) else None
+    return VerifiedPassword(account.id, account.auth_epoch, stored_hash, replacement)

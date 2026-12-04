@@ -112,7 +112,11 @@ def create_app(test_config=None):
     # Initialisation de la base
     @app.cli.command("init-db")
     def init_db():
+        from .security.session_schema import upgrade_auth_epoch
+
         db.create_all()
+        if upgrade_auth_epoch():
+            print("Schema auth_epoch upgraded; existing sessions revoked.")
         print("Database initialized successfully.")
 
     return app

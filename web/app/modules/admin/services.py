@@ -129,7 +129,7 @@ def set_user_active_status(*, user_id: int, is_active: bool, actor_id: int) -> b
         result = db.session.execute(
             update(User)
             .where(User.id == user_id, User.role == Role.USER.value, User.is_active.is_not(is_active))
-            .values(is_active=is_active)
+            .values(is_active=is_active, auth_epoch=User.auth_epoch + 1)
         )
         if not result.rowcount:
             status_target_name(user_id=user_id, actor_id=actor_id)

@@ -17,7 +17,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.extensions import db
 from app.security.auth_sessions import (
     FULL_TOKEN_KEY, FULL_TTL, start_pending_auth, get_pending_session, clear_pending_cookie,
-    get_authenticated_session, revoke_current_sessions,
+    get_authenticated_session, revoke_current_sessions, PendingAuthRejected,
 )
 from app.security.permissions import authenticated_required
 from .login_service import authenticate_password, login_limit_key
@@ -109,12 +109,17 @@ def login():
         return render_template("auth/login.html", form=form, pending=None), 400
 
     try:
-        user = authenticate_password(form.email.data, form.password.data)
-        if user is None:
-            flash("Identifiants incorrects ou connexion impossible.", "danger")
-            return render_template("auth/login.html", form=form, pending=None), 401
-        mfa_enabled = user.mfa_enabled
-        start_pending_auth(user)
+        proof = authenticate_password(form.email.data, form.password.data)
+        if proof is None:
+            raise PendingAuthRejected()
+        mfa_enabled = start_pending_auth(
+            user_id=proof.user_id, auth_epoch=proof.auth_epoch,
+            password_hash=proof.password_hash, replacement_hash=proof.replacement_hash,
+        )
+    except PendingAuthRejected:
+        db.session.rollback()
+        flash("Identifiants incorrects ou connexion impossible.", "danger")
+        return render_template("auth/login.html", form=form, pending=None), 401
     except SQLAlchemyError:
         db.session.rollback()
         abort(500)
