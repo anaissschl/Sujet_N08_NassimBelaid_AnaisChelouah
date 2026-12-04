@@ -104,10 +104,13 @@ def cookie_data(app, client):
     return serializer.loads(cookie_value(app, client))
 
 
-def assert_private_denied(client):
+def assert_private_denied(client, *, pending=False):
     response = get(client, PROFILE)
-    assert response.status_code == 302
-    assert urlsplit(response.location).path == LOGIN
+    assert response.status_code == (401 if pending else 302)
+    if pending:
+        assert "Location" not in response.headers
+    else:
+        assert response.headers["Location"] == LOGIN
     assert response.headers["Cache-Control"] == "no-store"
 
 
@@ -120,7 +123,11 @@ def enroll(app, client, clock):
     register(client)
     assert_private_denied(client)
     assert login(client).location == SETUP
-    assert_private_denied(client)
+    assert_private_denied(client, pending=True)
+    for path in ("/evaluation/", "/admin/"):
+        denied = get(client, path)
+        assert denied.status_code == 401
+        assert "Location" not in denied.headers
     pending = cookie_data(app, client)[sessions.TOKEN_KEY]
     response = post(client, SETUP, {"action": "generate", "csrf_token": csrf(client, SETUP)})
     assert (response.status_code, response.location) == (303, SETUP)
@@ -167,10 +174,10 @@ def test_full_public_journey_and_relogin(audit_app, clock):
     logout(client)
     assert_private_denied(client)
     assert login(client).location == VERIFY
-    assert_private_denied(client)
+    assert_private_denied(client, pending=True)
     response = post(client, VERIFY, {"code": old_code, "csrf_token": csrf(client, VERIFY)})
     assert response.status_code == 401
-    assert_private_denied(client)
+    assert_private_denied(client, pending=True)
     clock[0] += timedelta(seconds=30)
     response = post(client, VERIFY, {"code": code_at(secret, clock),
                                      "csrf_token": csrf(client, VERIFY)})

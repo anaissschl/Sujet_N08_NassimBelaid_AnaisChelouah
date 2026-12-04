@@ -6,6 +6,8 @@ import pytest
 from flask_login import login_user
 from flask_wtf.csrf import generate_csrf
 
+from app.security.auth_sessions import TOKEN_KEY
+
 from app.extensions import db
 from app.models import Role, User
 from app.security.permissions import admin_required, authenticated_required
@@ -76,6 +78,7 @@ def admin_post_urls(app, admin_view_calls):
 @pytest.fixture(params=[
     pytest.param({"pending_user_id": 1}, id="pending_user_id"),
     pytest.param({"pending_auth_at": 1_700_000_000}, id="pending_auth_at"),
+    pytest.param({TOKEN_KEY: "invalid-token"}, id="pending_token_only"),
     pytest.param(
         {"pending_user_id": 1, "pending_auth_at": 1_700_000_000},
         id="both_pending_keys",
@@ -85,8 +88,14 @@ def pending_mfa_session(request):
     return request.param
 
 
+def assert_login_redirect(response):
+    assert response.status_code == 302
+    assert response.headers["Location"] == "/auth/login"
+    assert response.headers["Cache-Control"] == "no-store"
+
+
 def test_anonymous_access_is_denied(client, protected_url):
-    assert client.get(protected_url).status_code == 401
+    assert_login_redirect(client.get(protected_url))
 
 
 def test_authenticated_user_can_access(user_client, protected_url):
@@ -119,7 +128,7 @@ def test_authenticated_identity_with_pending_mfa_is_denied(
     with user_client.session_transaction() as session:
         session.update(pending_mfa_session)
 
-    assert user_client.get(protected_url).status_code == 401
+    assert_login_redirect(user_client.get(protected_url))
     protected_view_calls.assert_not_called()
 
 
@@ -127,7 +136,7 @@ def test_disabled_account_is_denied(app, make_user, protected_url, protected_vie
     user = make_user("disabled_rbac_user", active=False)
     client = app.test_client(user=user)
 
-    assert client.get(protected_url).status_code == 401
+    assert_login_redirect(client.get(protected_url))
     protected_view_calls.assert_not_called()
 
 
@@ -146,7 +155,7 @@ def test_unknown_role_is_forbidden(client, protected_url, protected_view_calls, 
 def test_denied_access_does_not_execute_view(
     client, protected_url, protected_view_calls
 ):
-    assert client.get(protected_url).status_code == 401
+    assert_login_redirect(client.get(protected_url))
     protected_view_calls.assert_not_called()
 
 
@@ -169,7 +178,7 @@ def test_decorator_preserves_view_name():
 
 
 @pytest.mark.parametrize("client_fixture, expected_status", [
-    ("client", 401),
+    ("client", 302),
     ("user_client", 403),
     ("admin_client", 200),
 ])
@@ -184,6 +193,8 @@ def test_admin_access_by_role(
         assert response.json == {"access": "admin_granted"}
         admin_view_calls.assert_called_once_with()
     else:
+        if expected_status == 302:
+            assert_login_redirect(response)
         admin_view_calls.assert_not_called()
 
 
@@ -195,7 +206,11 @@ def test_admin_access_denies_pending_mfa(
     with client.session_transaction() as session:
         session.update(pending_mfa_session)
 
-    assert client.get(admin_url).status_code == 401
+    response = client.get(admin_url)
+    if client_fixture == "client":
+        assert response.status_code == 401
+    else:
+        assert_login_redirect(response)
     admin_view_calls.assert_not_called()
 
 
@@ -206,7 +221,7 @@ def test_admin_access_denies_disabled_accounts(
     user = make_user("disabled_admin_route_account", role=role, active=False)
     client = app.test_client(user=user)
 
-    assert client.get(admin_url).status_code == 401
+    assert_login_redirect(client.get(admin_url))
     admin_view_calls.assert_not_called()
 
 
@@ -248,7 +263,7 @@ def test_authenticated_but_inactive_identity_is_denied(
     identity = SimpleNamespace(is_authenticated=True, is_active=False, role=role.value)
     monkeypatch.setattr("app.security.permissions.current_user", identity)
 
-    assert client.get(url).status_code == 401
+    assert_login_redirect(client.get(url))
     view_calls.assert_not_called()
 
 
@@ -268,7 +283,7 @@ def test_existing_session_is_denied_after_account_is_disabled(
         account.is_active = False
         db.session.commit()
 
-    assert client.get(url).status_code == 401
+    assert_login_redirect(client.get(url))
     view_calls.assert_not_called()
 
 
@@ -277,7 +292,7 @@ def test_session_for_missing_account_is_denied(client, protected_endpoint):
     with client.session_transaction() as session:
         session["_user_id"] = "1"
 
-    assert client.get(url).status_code == 401
+    assert_login_redirect(client.get(url))
     view_calls.assert_not_called()
 
 
@@ -317,4 +332,17 @@ def test_admin_post_with_valid_csrf_token_is_subject_to_rbac(
         assert response.json == {"access": "admin_granted"}
         admin_view_calls.assert_called_once_with()
     else:
+        assert "Location" not in response.headers
         admin_view_calls.assert_not_called()
+
+
+def test_login_redirect_does_not_copy_query_or_flash(client, protected_url, protected_view_calls):
+    response = client.get(protected_url, query_string={
+        "password": "Synthetic-Private-Query", "next": "https://example.invalid/",
+    })
+    assert_login_redirect(response)
+    assert "Synthetic-Private-Query" not in response.get_data(as_text=True)
+    assert "example.invalid" not in response.get_data(as_text=True)
+    with client.session_transaction() as state:
+        assert "next" not in state and "_flashes" not in state
+    protected_view_calls.assert_not_called()

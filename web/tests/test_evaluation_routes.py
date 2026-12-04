@@ -104,8 +104,14 @@ def test_get_and_valid_csrf_post_require_full_authentication(
     with client.session_transaction() as state:
         state["csrf_token"] = seed
 
-    assert client.get(URL).status_code == 401
-    assert client.post(URL, data={"csrf_token": token, "password": "Synthetic!7"}).status_code == 401
+    read = client.get(URL, query_string={"password": "Synthetic-URL-Marker"})
+    assert read.status_code == 302
+    assert read.headers["Location"] == "/auth/login"
+    assert "Synthetic-URL-Marker" not in read.get_data(as_text=True)
+    denied = client.post(URL, data={"csrf_token": token, "password": "Synthetic!7"})
+    assert denied.status_code == 401
+    assert "Location" not in denied.headers
+    assert "Synthetic!7" not in denied.get_data(as_text=True)
     evaluation_call.assert_not_called()
 
 

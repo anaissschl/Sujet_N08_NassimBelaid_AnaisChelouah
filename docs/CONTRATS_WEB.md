@@ -36,7 +36,8 @@ Modèle `User`, rôles `Role.USER` / `Role.ADMIN` (`USER`, `ADMIN`). L'identité
 - Déconnexion en POST avec CSRF, nettoyage de session. Prévoir également l'annulation d'une authentification partielle.
 - Le chargeur `load_user` refuse un compte inexistant ou désactivé. La révocation durable des sessions en cas de désactivation/réactivation reste à traiter lors du développement.
 - Visiteur : accueil, inscription, connexion. Authentification partielle : accueil, configuration/vérification MFA selon l'état. USER : évaluation et profil. ADMIN : mêmes droits et administration des comptes USER. Toutes les vérifications sont côté serveur.
-- Avant disponibilité de la route de connexion, `login_required` peut retourner 401 ; une fois intégrée, redirection vers `auth.login`. Un utilisateur authentifié sans permission reçoit 403. Ne pas rediriger vers une URL externe fournie par le client.
+- Routes privées (profil, évaluation, administration) : les décorateurs RBAC refusent toute présence d'un marqueur MFA partiel (`pending_user_id`, `pending_auth_at` ou `pending_session_token`) avec 401. Après nettoyage d'une identité incohérente, l'identité anonyme suit la règle générale.
+- Identité anonyme ou rejetée : GET/HEAD redirige en 302 vers `auth.login`, sans paramètre `next` ni message flash ; POST et autres méthodes reçoivent 401 si les protections préalables (CSRF, taille, quotas) ne les ont pas déjà refusées. Un utilisateur authentifié sans permission ou avec un rôle inconnu reçoit 403. Aucune saisie n'est reprise dans l'URL de redirection. Une session partielle expirée qui conserve ses marqueurs reste refusée en 401 jusqu'au nettoyage par le parcours de connexion.
 
 ## Contrat d'évaluation
 

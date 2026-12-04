@@ -27,6 +27,8 @@ def forbid_listing(monkeypatch):
 
 def assert_admin_page_denied(response, status):
     assert response.status_code == status
+    if status == 302:
+        assert response.headers["Location"] == "/auth/login"
     assert b'id="admin-title"' not in response.data
     assert b"Gestion des comptes" not in response.data
     assert response.headers["Cache-Control"] == "no-store"
@@ -39,7 +41,7 @@ def test_active_admin_can_open_the_page(admin_client):
     assert b'<h1 id="admin-title">Administration</h1>' in response.data
 
 
-@pytest.mark.parametrize("client_fixture, status", [("client", 401), ("user_client", 403)])
+@pytest.mark.parametrize("client_fixture, status", [("client", 302), ("user_client", 403)])
 def test_admin_page_requires_an_administrator(request, client_fixture, status, forbid_listing):
     client = request.getfixturevalue(client_fixture)
 
@@ -51,14 +53,14 @@ def test_pending_mfa_blocks_an_admin_session(admin_client, admin, forbid_listing
         state["pending_user_id"] = admin.id
         state["pending_auth_at"] = 1_700_000_000
 
-    assert_admin_page_denied(admin_client.get(ADMIN_URL), 401)
+    assert_admin_page_denied(admin_client.get(ADMIN_URL), 302)
 
 
 def test_disabled_admin_cannot_open_the_page(app, make_user, forbid_listing):
     disabled = make_user("disabled_admin", role=Role.ADMIN, active=False)
     client = app.test_client(user=disabled)
 
-    assert_admin_page_denied(client.get(ADMIN_URL), 401)
+    assert_admin_page_denied(client.get(ADMIN_URL), 302)
 
 
 def test_admin_disabled_during_session_is_denied_on_next_request(app, admin_client, admin):
@@ -68,7 +70,7 @@ def test_admin_disabled_during_session_is_denied_on_next_request(app, admin_clie
         account.is_active = False
         db.session.commit()
 
-    assert_admin_page_denied(admin_client.get(ADMIN_URL), 401)
+    assert_admin_page_denied(admin_client.get(ADMIN_URL), 302)
 
 
 def test_admin_registers_separate_read_and_write_routes(app, admin_client):

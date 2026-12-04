@@ -7,7 +7,7 @@ from flask import (
     session,
     url_for,
 )
-from flask_login import current_user, login_required, logout_user
+from flask_login import current_user, logout_user
 
 from app.extensions import limiter
 
@@ -19,6 +19,7 @@ from app.security.auth_sessions import (
     FULL_TOKEN_KEY, FULL_TTL, start_pending_auth, get_pending_session, clear_pending_cookie,
     get_authenticated_session, revoke_current_sessions,
 )
+from app.security.permissions import authenticated_required
 from .login_service import authenticate_password, login_limit_key
 from .services import (
     register_user,
@@ -147,7 +148,7 @@ def discard_invalid_full_cookie():
 
 
 @auth_bp.get("/profile")
-@login_required
+@authenticated_required
 def profile():
     """Profil en lecture seule, réservé au titulaire de la session complète."""
     live = get_authenticated_session(current_user.id)

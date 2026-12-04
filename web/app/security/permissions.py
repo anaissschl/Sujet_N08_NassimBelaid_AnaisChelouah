@@ -5,10 +5,11 @@ from flask_login import current_user
 
 from ..extensions import login_manager
 from ..models.roles import Role
+from .auth_sessions import PENDING_KEYS
 
 
 def _authentication_failure():
-    if "pending_user_id" in session or "pending_auth_at" in session:
+    if any(key in session for key in PENDING_KEYS):
         return "pending_mfa"
     if not current_user.is_authenticated or not current_user.is_active:
         return "unauthorized"
@@ -30,7 +31,8 @@ def authenticated_required(view):
     """Require a fully authenticated, active user with a recognized role.
 
     Reject pending MFA with HTTP 401 and unknown roles with HTTP 403.
-    Delegate unauthenticated or inactive identities to Flask-Login.
+    Delegate unauthenticated or inactive identities to Flask-Login:
+    GET/HEAD redirect to login; other methods return 401.
     """
 
     @wraps(view)

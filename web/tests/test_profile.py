@@ -65,7 +65,9 @@ def test_anonymous_profile_denied(client):
 
 def test_pending_profile_denied(app, user, clock):
     client = pending(app, user)
-    assert_login_required(client.get(PROFILE))
+    denied = client.get(PROFILE)
+    assert denied.status_code == 401
+    assert "Location" not in denied.headers
     assert b'href="/auth/profile"' not in client.get('/').data
     assert client.get(VERIFY).status_code == 200
 

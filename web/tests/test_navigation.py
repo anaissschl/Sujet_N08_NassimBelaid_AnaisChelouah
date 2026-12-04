@@ -70,7 +70,10 @@ def test_partial_mfa_hides_links_and_denies_direct_access(app, request, fixture_
     assert PageNavigation(home).protected_links(app) == []
     for path in ("/evaluation/", "/admin/"):
         response = client.get(path)
-        assert response.status_code == 401
+        expected = 401 if fixture_name == "client" else 302
+        assert response.status_code == expected
+        if expected == 302:
+            assert response.headers["Location"] == "/auth/login"
         assert PageNavigation(response).protected_links(app) == []
 
 
@@ -83,7 +86,9 @@ def test_disabled_account_hides_links_and_denies_direct_access(app, make_user, r
     assert home.status_code == 200
     assert PageNavigation(home).protected_links(app) == []
     for path in ("/evaluation/", "/admin/"):
-        assert client.get(path).status_code == 401
+        denied = client.get(path)
+        assert denied.status_code == 302
+        assert denied.headers["Location"] == "/auth/login"
 
 
 def test_unknown_role_hides_links_and_is_forbidden(app, client, monkeypatch):
@@ -104,7 +109,9 @@ def test_links_are_removed_after_deactivation(app, admin_client, admin):
         db.session.commit()
 
     assert PageNavigation(admin_client.get("/")).protected_links(app) == []
-    assert admin_client.get("/admin/").status_code == 401
+    denied = admin_client.get("/admin/")
+    assert denied.status_code == 302
+    assert denied.headers["Location"] == "/auth/login"
 
 
 @pytest.mark.parametrize("path, expected", [
@@ -135,7 +142,8 @@ def test_status_confirmation_marks_administration_section(app, admin_client, use
 def test_direct_access_remains_protected(app, client, user_client):
     for path in ("/evaluation/", "/admin/"):
         response = client.get(path)
-        assert response.status_code == 401
+        assert response.status_code == 302
+        assert response.headers["Location"] == "/auth/login"
         assert PageNavigation(response).protected_links(app) == []
 
     evaluation = user_client.get("/evaluation/")

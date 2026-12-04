@@ -71,7 +71,10 @@ def test_rbac_refuses_status_change(app, make_user, user, admin, revocations, id
             state["pending_auth_at"] = 1_700_000_000
 
     token = csrf_token(app, client)
-    assert client.get(status_url(user.id) + "/confirm?is_active=0").status_code == expected
+    confirmation = client.get(status_url(user.id) + "/confirm?is_active=0")
+    assert confirmation.status_code == (302 if expected == 401 else expected)
+    if expected == 401:
+        assert confirmation.headers["Location"] == "/auth/login"
     response = client.post(status_url(user.id), data={"csrf_token": token, "is_active": "0"})
     assert response.status_code == expected
     assert stored_active(app, user.id) and not revocations
