@@ -34,3 +34,4 @@ WTForms==3.3.2
 dnspython==2.9.2
 email-validator==2.4.0
 idna==3.20
+-r requirements-inference.txt
