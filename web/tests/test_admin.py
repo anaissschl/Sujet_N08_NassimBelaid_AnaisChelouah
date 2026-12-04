@@ -111,14 +111,26 @@ def test_admin_get_selects_only_public_listing_fields(app, admin_client, admin, 
         event.remove(engine, "before_cursor_execute", capture_sql)
 
     assert response.status_code == 200
-    assert len(queries) == 3
-    statement, parameters = queries[0]
-    assert statement.startswith("SELECT ") and "FROM users WHERE users.id = ?" in statement
-    assert parameters == (admin.id,)
-    for statement, parameters in queries[1:]:
-        assert statement.startswith("SELECT ")
-        assert "users.role = ?" in statement and Role.USER.value in parameters
-        assert all(field not in statement for field in ("password_hash", "mfa_secret_encrypted", "mfa_last_used_step"))
+    # Two authentication reads (server session + identity), then the
+    # two listing reads (global counts + public account projection).
+    assert len(queries) == 4
+    assert all(statement.startswith("SELECT ") for statement, _ in queries)
+    session_queries = [(sql, params) for sql, params in queries if "FROM auth_sessions " in sql]
+    identity_queries = [(sql, params) for sql, params in queries
+                        if "FROM users WHERE users.id = ?" in sql]
+    listing_queries = [(sql, params) for sql, params in queries
+                       if "FROM users " in sql and "users.role = ?" in sql]
+    assert len(session_queries) == len(identity_queries) == 1
+    assert len(listing_queries) == 2
+    statement, parameters = session_queries[0]
+    assert "JOIN users" in statement and "auth_sessions.token_hash = ?" in statement
+    assert "auth_sessions.user_id = ?" in statement and admin.id in parameters
+    assert "auth_sessions.revoked_at IS NULL" in statement
+    assert "users.is_active IS 1" in statement and "users.mfa_enabled IS 1" in statement
+    assert identity_queries[0][1] == (admin.id,)
+    for statement, parameters in listing_queries:
+        assert Role.USER.value in parameters
+        assert all(field not in statement for field in ("password_hash", "mfa_secret_encrypted", "mfa_last_used_step", "token_hash"))
 
     html = response.get_data(as_text=True)
     assert admin.username not in html and admin.email not in html
@@ -178,11 +190,14 @@ def test_admin_page_keeps_security_headers_and_uses_local_assets(admin_client):
     styles = [attrs["href"] for tag, attrs in tags if tag == "link" and attrs.get("rel") == "stylesheet"]
     assert "/static/css/admin.css" in styles
     assert all(path.startswith("/static/") for path in styles)
-    assert [attrs.get("src") for tag, attrs in tags if tag == "script"] == ["/static/js/main.js"]
+    assert [attrs.get("src") for tag, attrs in tags if tag == "script"] == [
+        "/static/js/main.js", "/static/js/admin.js",
+    ]
     assert not any(tag == "style" or "style" in attrs or any(name.startswith("on") for name in attrs)
                    for tag, attrs in tags)
     icons = [attrs["href"] for tag, attrs in tags if tag == "use"]
     assert icons and all(path.startswith("/static/images/admin-icons.svg#") for path in icons)
+    assert admin_client.get("/static/js/admin.js").status_code == 200
     assert admin_client.get("/static/css/admin.css").status_code == 200
     assert admin_client.get("/static/images/admin-icons.svg").status_code == 200
 

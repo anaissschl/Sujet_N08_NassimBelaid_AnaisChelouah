@@ -1,5 +1,4 @@
 import builtins
-import sys
 from html.parser import HTMLParser
 from urllib.parse import parse_qs, urlsplit
 
@@ -241,10 +240,25 @@ def test_status_rolls_back_on_failure(app, admin_client, user, monkeypatch, fail
     assert calls == (["revoke"] if failure_stage == "revocation" else ["revoke", "commit"])
 
 
+def simulate_admin_revoker_import_failure(monkeypatch, missing_name, message):
+    """Exercise the real import guard without breaking Flask-Login or MFA."""
+    original_import = builtins.__import__
+
+    def scoped_import(name, globals=None, locals=None, fromlist=(), level=0):
+        if (globals is services.__dict__ and name == "security.auth_sessions"
+                and level == 3 and "revoke_user_sessions" in fromlist):
+            raise ModuleNotFoundError(message, name=missing_name)
+        return original_import(name, globals, locals, fromlist, level)
+
+    monkeypatch.setattr(builtins, "__import__", scoped_import)
+
+
 def test_absent_sessions_module_blocks_mutations(app, admin_client, user, make_user, monkeypatch):
     inactive = make_user("inactive", active=False)
-    monkeypatch.setitem(sys.modules, "app.security.auth_sessions", None)
-    html = admin_client.get("/admin/").get_data(as_text=True)
+    simulate_admin_revoker_import_failure(monkeypatch, "app.security.auth_sessions", "Synthetic missing revoker")
+    listing = admin_client.get("/admin/")
+    assert listing.status_code == 200
+    html = listing.get_data(as_text=True)
     assert "La modification du statut est momentanément indisponible." in html
     assert "/status/confirm" not in html
     token = csrf_token(app, admin_client)
@@ -258,14 +272,7 @@ def test_absent_sessions_module_blocks_mutations(app, admin_client, user, make_u
 
 
 def test_internal_import_error_is_not_treated_as_missing_module(app, admin_client, user, monkeypatch):
-    original_import = builtins.__import__
-
-    def broken_import(name, *args, **kwargs):
-        if name == "security.auth_sessions":
-            raise ModuleNotFoundError("Synthetic-Import-Detail", name="synthetic_missing_dependency")
-        return original_import(name, *args, **kwargs)
-
-    monkeypatch.setattr(builtins, "__import__", broken_import)
+    simulate_admin_revoker_import_failure(monkeypatch, "synthetic_missing_dependency", "Synthetic-Import-Detail")
     data = {"csrf_token": csrf_token(app, admin_client), "is_active": "0"}
     response = admin_client.post(status_url(user.id), data=data)
     assert response.status_code == 500

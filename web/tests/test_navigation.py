@@ -3,7 +3,8 @@ from types import SimpleNamespace
 from urllib.parse import urlsplit
 
 import pytest
-from flask import url_for
+from flask import session, url_for
+from flask_wtf.csrf import validate_csrf
 from jinja2 import ChoiceLoader, DictLoader
 
 from app.extensions import db
@@ -18,6 +19,9 @@ class PageNavigation(HTMLParser):
         self.html = response.get_data(as_text=True)
         self.links = []
         self.resources = []
+        self.nav_forms = []
+        self.nav_csrf = []
+        self.current_form = None
         self.in_navigation = False
         self.feed(self.html)
 
@@ -27,10 +31,17 @@ class PageNavigation(HTMLParser):
             self.in_navigation = True
         if tag == "a" and self.in_navigation:
             self.links.append(attrs)
+        if tag == "form" and self.in_navigation:
+            self.current_form = attrs
+            self.nav_forms.append(attrs)
+        if tag == "input" and self.in_navigation and attrs.get("name") == "csrf_token":
+            self.nav_csrf.append((self.current_form, attrs))
         if tag == "script" or (tag == "link" and attrs.get("rel") == "stylesheet"):
             self.resources.append(attrs.get("src") if tag == "script" else attrs.get("href"))
 
     def handle_endtag(self, tag):
+        if tag == "form":
+            self.current_form = None
         if tag == "nav":
             self.in_navigation = False
 
@@ -177,7 +188,24 @@ def test_navigation_uses_local_resources_and_keeps_security_headers(app, admin_c
 
     navbar = page.html.split('<nav class="container app-navbar"', 1)[1].split("</nav>", 1)[0]
     assert admin.password_hash not in navbar and admin.mfa_secret_encrypted not in navbar
-    assert all(name not in navbar for name in ("csrf_token", "pending_user_id", "pending_auth_at", "_user_id"))
+    assert all(name not in navbar for name in (
+        "pending_user_id", "pending_auth_at", "pending_session_token", "auth_session_token", "_user_id",
+        "password_hash", "mfa_secret_encrypted", "mfa_last_used_step", "token_hash",
+    ))
+    # The sole permitted CSRF field belongs to the real POST logout form.
+    assert len(page.nav_forms) == len(page.nav_csrf) == 1
+    form, field = page.nav_csrf[0]
+    assert form is page.nav_forms[0]
+    assert form.get("method", "").lower() == "post" and form.get("action") == "/auth/logout"
+    assert field.get("type") == "hidden" and field.get("value")
+    assert navbar.count("csrf_token") == 1
+    with admin_client.session_transaction() as state:
+        seed = state["csrf_token"]
+        assert state["auth_session_token"] not in navbar
+        assert seed not in navbar
+    with app.test_request_context():
+        session["csrf_token"] = seed
+        validate_csrf(field["value"])
     assert response.headers["Cache-Control"] == "no-store"
     assert response.headers["Referrer-Policy"] == "no-referrer"
     assert response.headers["X-Content-Type-Options"] == "nosniff"

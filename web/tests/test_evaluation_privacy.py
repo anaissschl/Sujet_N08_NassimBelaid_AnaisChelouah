@@ -67,7 +67,7 @@ def test_evaluations_leave_database_sessions_and_files_unchanged(
 
     with app.app_context():
         engine = db.engine
-    assert inspect(engine).get_table_names() == ["users"]
+    assert set(inspect(engine).get_table_names()) == {"users", "auth_sessions"}
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
     token = form_token(user_client)
