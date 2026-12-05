@@ -438,18 +438,31 @@ def test_malformed_service_result_is_rejected(app, user_client, evaluation_call,
     evaluation_call.assert_called_once_with(password)
 
 
-def test_preview_note_is_conditional(user_client, evaluation_call, monkeypatch):
-    monkeypatch.setattr(routes, "is_evaluation_simulated", lambda: False)
-    evaluation_call.return_value = {"strength": "medium", "recommendations": []}
-    response = user_client.post(URL, data={"csrf_token": _form_token(user_client), "password": "x"})
+def test_successful_evaluation_has_no_simulation_notice(
+    user_client, fake_ai_service
+):
+    fake_ai_service.return_value = {
+        "strength": "medium",
+        "recommendations": [],
+    }
+
+    response = user_client.post(
+        URL,
+        data={
+            "csrf_token": _form_token(user_client),
+            "password": "x",
+        },
+    )
 
     assert response.status_code == 200
     html = response.get_data(as_text=True)
+
     assert "Résultat de l’évaluation" in html
     assert PREVIEW_NOTE not in html
     assert "actuellement indisponible" not in html
     assert "Aucune recommandation supplémentaire n’est disponible pour cette évaluation." in html
 
+    fake_ai_service.assert_called_once_with("x")
 
 @pytest.mark.parametrize("count", [0, 1], ids=["empty", "single"])
 def test_recommendation_list_supports_empty_and_single_result(app, user_client, evaluation_call, count):
@@ -522,7 +535,9 @@ def test_initial_evaluation_renders_accessible_controls_and_local_assets(user_cl
     assert "Évaluer la robustesse" in html and "Évaluation en cours…" in html
     assert "evaluation-icons.svg#lock" in html
     assert html.index("Les mots de passe soumis") < html.index("Évaluer la robustesse")
-    assert html.count(PREVIEW_NOTE) == 1
+    assert PREVIEW_NOTE not in html
+    assert "actuellement indisponible" not in html
+    evaluation_call.assert_not_called()
     assert "data-evaluation-result" not in html
     assert b"/static/js/evaluation.js" not in user_client.get("/").data
     assert user_client.get("/static/js/evaluation.js").status_code == 200

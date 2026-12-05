@@ -23,8 +23,6 @@
     <div class="app-card evaluation-card">
         {% if service_error %}
             <div class="alert alert-danger" role="alert">{{ service_error }}</div>
-        {% elif not simulated and evaluation_result is none %}
-            <div class="alert alert-secondary" role="status">Le service d’évaluation est actuellement indisponible.</div>
         {% endif %}
 
         <form method="post" action="{{ url_for('evaluation.index') }}" autocomplete="off" data-evaluation-form>
@@ -58,8 +56,5 @@
         </section>
     {% endif %}
 
-    {% if simulated %}
-        <p class="evaluation-preview-note">Aperçu de test — aucune analyse réelle du mot de passe.</p>
-    {% endif %}
 </section>
 {% endblock %}
