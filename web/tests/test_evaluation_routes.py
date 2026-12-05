@@ -11,7 +11,7 @@ from werkzeug.datastructures import MultiDict
 
 from app.modules.evaluation import routes
 from app.modules.evaluation.forms import PasswordEvaluationForm
-from app.modules.evaluation.services import EvaluationUnavailableError, evaluate_password
+from app.modules.evaluation.services import EvaluationUnavailableError
 
 
 URL = "/evaluation/"
@@ -35,14 +35,6 @@ class EvaluationPage(HTMLParser):
         )
 
 
-@pytest.fixture
-def evaluation_call(app, monkeypatch):
-    app.config.update(
-        SECULOG_ENV="test", EVALUATION_MOCK_ENABLED=True, EVALUATION_MOCK_SCENARIO="medium"
-    )
-    evaluate = Mock(wraps=routes.evaluate_password)
-    monkeypatch.setattr(routes, "evaluate_password", evaluate)
-    return evaluate
 
 
 def _form_token(client):
@@ -89,7 +81,7 @@ def test_form_preserves_valid_input(app, password):
 
 @pytest.mark.parametrize("identity", ["anonymous", "pending-mfa", "disabled"])
 def test_get_and_valid_csrf_post_require_full_authentication(
-    app, client, user_client, make_user, evaluation_call, identity
+    app, client, user_client, make_user, fake_ai_service, identity
 ):
     if identity == "pending-mfa":
         client = user_client
@@ -112,15 +104,15 @@ def test_get_and_valid_csrf_post_require_full_authentication(
     assert denied.status_code == 401
     assert "Location" not in denied.headers
     assert "Synthetic!7" not in denied.get_data(as_text=True)
-    evaluation_call.assert_not_called()
+    fake_ai_service.assert_not_called()
 
 
 @pytest.mark.parametrize("client_fixture", ["user_client", "admin_client"])
-def test_authorized_roles_can_load_form_and_submit(request, client_fixture, evaluation_call):
+def test_authorized_roles_can_load_form_and_submit(request, client_fixture, fake_ai_service):
     client = request.getfixturevalue(client_fixture)
     response = client.get(URL)
     assert response.status_code == 200
-    evaluation_call.assert_not_called()
+    fake_ai_service.assert_not_called()
     assert 'id="evaluation-result-title"' not in response.get_data(as_text=True)
     page = EvaluationPage(response)
     assert ("form", {"method": "post", "action": URL, "autocomplete": "off", "data-evaluation-form": None}) in page.tags
@@ -144,18 +136,18 @@ def test_authorized_roles_can_load_form_and_submit(request, client_fixture, eval
     response = client.post(URL, data={"csrf_token": csrf_field["value"], "password": "x"})
     assert response.status_code == 200
     assert "Résultat de l’évaluation" in response.get_data(as_text=True)
-    evaluation_call.assert_called_once_with("x")
+    fake_ai_service.assert_called_once_with("x")
 
 
 @pytest.mark.parametrize("data", [{}, {"password": ""}], ids=["missing", "empty"])
-def test_invalid_post_returns_field_error_without_evaluation(user_client, evaluation_call, data):
+def test_invalid_post_returns_field_error_without_evaluation(user_client, fake_ai_service, data):
     token = _form_token(user_client)
     response = user_client.post(URL, data={**data, "csrf_token": token})
 
     assert response.status_code == 400
     assert "Saisissez un mot de passe." in response.get_data(as_text=True)
     assert EvaluationPage(response).input("password")["aria-invalid"] == "true"
-    evaluation_call.assert_not_called()
+    fake_ai_service.assert_not_called()
 
 
 @pytest.mark.parametrize("password", [
@@ -164,7 +156,7 @@ def test_invalid_post_returns_field_error_without_evaluation(user_client, evalua
     pytest.param("  e\u0301🔐<&>  ", id="mixed-unicode-and-spaces"),
 ])
 def test_post_forwards_exact_password_and_keeps_result_in_template_context(
-    app, user_client, evaluation_call, password
+    app, user_client, fake_ai_service, password
 ):
     token = _form_token(user_client)
     rendered = []
@@ -178,7 +170,7 @@ def test_post_forwards_exact_password_and_keeps_result_in_template_context(
         response = user_client.post(URL, data={"csrf_token": token, "password": password})
 
     assert response.status_code == 200
-    evaluation_call.assert_called_once_with(password)
+    fake_ai_service.assert_called_once_with(password)
     assert len(rendered) == 1
     template, result = rendered[0]
     assert template == "evaluation/index.html"
@@ -259,16 +251,16 @@ def test_service_errors_are_generic_and_without_fallback(
     ("unexpected", 500, "Une erreur est survenue pendant l’évaluation."),
 ])
 def test_submitted_password_is_never_exposed(
-    app, user_client, evaluation_call, caplog, outcome, status, message
+    app, user_client, fake_ai_service, caplog, outcome, status, message
 ):
     marker = "Synthetic-Confidential-7f2c"
     password = f"  {marker}<&\"'🔐  "
     if outcome == "invalid":
         password += "x" * (73 - len(password))
     elif outcome == "unavailable":
-        evaluation_call.side_effect = EvaluationUnavailableError(password)
+        fake_ai_service.side_effect = EvaluationUnavailableError(password)
     elif outcome == "unexpected":
-        evaluation_call.side_effect = RuntimeError(password)
+        fake_ai_service.side_effect = RuntimeError(password)
 
     token = _form_token(user_client)
     with caplog.at_level("DEBUG"):
@@ -280,7 +272,7 @@ def test_submitted_password_is_never_exposed(
     assert ('id="evaluation-result-title"' in html) == (outcome == "success")
     assert ("data-evaluation-result" in html) == (outcome == "success")
     assert (RECOMMENDATIONS_TITLE in html) == (outcome == "success")
-    assert html.count(PREVIEW_NOTE) == 1
+    assert PREVIEW_NOTE not in html
     assert "Les mots de passe soumis ne sont ni enregistrés ni journalisés." in html
     assert EvaluationPage(response).input("password")["value"] == ""
     assert password not in html and escape(password) not in html
@@ -299,16 +291,16 @@ def test_submitted_password_is_never_exposed(
             assert marker not in repr(stored)
 
     if outcome == "invalid":
-        evaluation_call.assert_not_called()
+        fake_ai_service.assert_not_called()
     else:
-        evaluation_call.assert_called_once_with(password)
+        fake_ai_service.assert_called_once_with(password)
 
 
 @pytest.mark.parametrize("token, reason", [
     (None, "The CSRF token is missing."),
     ("invalid-token", "The CSRF token is invalid."),
 ])
-def test_post_rejects_missing_or_invalid_csrf(user_client, evaluation_call, caplog, token, reason):
+def test_post_rejects_missing_or_invalid_csrf(user_client, fake_ai_service, caplog, token, reason):
     _form_token(user_client)
     data = {"password": "Synthetic-CSRF!7"}
     if token is not None:
@@ -320,10 +312,10 @@ def test_post_rejects_missing_or_invalid_csrf(user_client, evaluation_call, capl
     assert response.status_code == 400
     assert ("flask_wtf.csrf", INFO, reason) in caplog.record_tuples
     assert "Requête invalide." in response.get_data(as_text=True)
-    evaluation_call.assert_not_called()
+    fake_ai_service.assert_not_called()
 
 
-def test_post_quota_is_enforced_per_ip_and_does_not_count_get(user_client, evaluation_call):
+def test_post_quota_is_enforced_per_ip_and_does_not_count_get(user_client, fake_ai_service):
     token = _form_token(user_client)
     data = {"csrf_token": token, "password": "Synthetic-Rate-Limit!7"}
 
@@ -338,14 +330,14 @@ def test_post_quota_is_enforced_per_ip_and_does_not_count_get(user_client, evalu
     assert "Trop de tentatives." in blocked.get_data(as_text=True)
     assert "Retry-After" in blocked.headers
     assert user_client.get(URL).status_code == 200
-    assert evaluation_call.call_count == 30
+    assert fake_ai_service.call_count == 30
 
     other_ip = user_client.post(URL, data=data, environ_overrides={"REMOTE_ADDR": "192.0.2.10"})
     assert other_ip.status_code == 200
-    assert evaluation_call.call_count == 31
+    assert fake_ai_service.call_count == 31
 
 
-def test_oversized_post_returns_413_before_evaluation(app, user_client, evaluation_call):
+def test_oversized_post_returns_413_before_evaluation(app, user_client, fake_ai_service):
     assert app.config["MAX_CONTENT_LENGTH"] == 16 * 1024
     response = user_client.post(URL, data={
         "csrf_token": _form_token(user_client), "password": "x" * (16 * 1024),
@@ -354,10 +346,10 @@ def test_oversized_post_returns_413_before_evaluation(app, user_client, evaluati
     assert response.status_code == 413
     assert "Requête trop volumineuse." in response.get_data(as_text=True)
     assert response.headers["Cache-Control"] == "no-store"
-    evaluation_call.assert_not_called()
+    fake_ai_service.assert_not_called()
 
 
-def test_evaluation_page_uses_local_assets_and_common_security_headers(user_client, evaluation_call):
+def test_evaluation_page_uses_local_assets_and_common_security_headers(user_client, fake_ai_service):
     response = user_client.get(URL)
     assert response.status_code == 200
     assert response.headers["Cache-Control"] == "no-store"
@@ -377,70 +369,151 @@ def test_evaluation_page_uses_local_assets_and_common_security_headers(user_clie
         tag == "style" or "style" in attrs or any(key.startswith("on") for key in attrs)
         for tag, attrs in page.tags
     )
-    evaluation_call.assert_not_called()
+    fake_ai_service.assert_not_called()
 
 
-@pytest.mark.parametrize("scenario, label, segments", [
+@pytest.mark.parametrize("strength, label, segments", [
     ("weak", "Faible", 1),
     ("medium", "Moyen", 2),
     ("strong", "Fort", 3),
 ])
-def test_simulated_strength_result(app, user_client, evaluation_call, scenario, label, segments):
-    app.config["EVALUATION_MOCK_SCENARIO"] = scenario
-    with app.app_context():
-        expected_recommendations = evaluate_password("x")["recommendations"]
-    response = user_client.post(URL, data={"csrf_token": _form_token(user_client), "password": "x"})
+def test_strength_result_display(
+    user_client, fake_ai_service, strength, label, segments
+):
+    expected_recommendations = [
+        "Privilégiez un mot de passe plus long.",
+        "Utilisez un mot de passe unique pour chaque compte.",
+    ]
+
+    fake_ai_service.return_value = {
+        "strength": strength,
+        "recommendations": expected_recommendations,
+    }
+
+    response = user_client.post(URL, data={
+        "csrf_token": _form_token(user_client),
+        "password": "x",
+    })
 
     assert response.status_code == 200
-    evaluation_call.assert_called_once_with("x")
+    fake_ai_service.assert_called_once_with("x")
+
     html = response.get_data(as_text=True)
-    assert f'<strong class="strength-label strength-{scenario}">{label}</strong>' in html
-    assert html.count(PREVIEW_NOTE) == 1
+
+    assert f'<strong class="strength-label strength-{strength}">{label}</strong>' in html
+    assert PREVIEW_NOTE not in html
     assert "Une estimation de robustesse ne garantit pas la sécurité du mot de passe." in html
     assert _recommendation_items(html) == expected_recommendations
     assert html.index('id="evaluation-result-title"') < html.index(RECOMMENDATIONS_TITLE)
-    assert html.index(RECOMMENDATIONS_TITLE) < html.index(PREVIEW_NOTE)
 
     page = EvaluationPage(response)
+
     assert any(
-        tag == "section" and attrs.get("aria-labelledby") == "evaluation-recommendations-title"
+        tag == "section"
+        and attrs.get("aria-labelledby") == "evaluation-recommendations-title"
         for tag, attrs in page.tags
     )
-    assert any(attrs.get("aria-labelledby") == "evaluation-result-title" for tag, attrs in page.tags if tag == "section")
-    assert ("h2", {"id": "evaluation-result-title", "tabindex": "-1"}) in page.tags
-    assert ("div", {"class": "strength-meter", "aria-hidden": "true"}) in page.tags
-    assert ("ul", {"id": "evaluation-recommendation-list", "role": "list"}) in page.tags
-    assert html.count("evaluation-icons.svg#check") == len(expected_recommendations)
-    expected_segments = [f"strength-segment strength-segment-active strength-{scenario}"] * segments
+
+    assert any(
+        attrs.get("aria-labelledby") == "evaluation-result-title"
+        for tag, attrs in page.tags
+        if tag == "section"
+    )
+
+    assert (
+        "h2",
+        {"id": "evaluation-result-title", "tabindex": "-1"}
+    ) in page.tags
+
+    assert (
+        "div",
+        {"class": "strength-meter", "aria-hidden": "true"}
+    ) in page.tags
+
+    assert (
+        "ul",
+        {"id": "evaluation-recommendation-list", "role": "list"}
+    ) in page.tags
+
+    assert html.count("evaluation-icons.svg#check") == len(
+        expected_recommendations
+    )
+
+    expected_segments = [
+        f"strength-segment strength-segment-active strength-{strength}"
+    ] * segments
+
     expected_segments += ["strength-segment"] * (3 - segments)
+
     assert [
-        attrs["class"] for tag, attrs in page.tags
-        if tag == "span" and "strength-segment" in attrs.get("class", "").split()
+        attrs["class"]
+        for tag, attrs in page.tags
+        if tag == "span"
+        and "strength-segment" in attrs.get("class", "").split()
     ] == expected_segments
 
-
-def test_strength_result_is_specific_to_current_submission(app, user_client, evaluation_call):
+def test_strength_result_is_specific_to_current_submission(
+    user_client, fake_ai_service
+):
     token = _form_token(user_client)
-    previous_recommendations = []
-    for scenario, previous in (("weak", "strong"), ("strong", "weak")):
-        app.config["EVALUATION_MOCK_SCENARIO"] = scenario
-        response = user_client.post(URL, data={"csrf_token": token, "password": "x"})
-        assert response.status_code == 200
-        html = response.get_data(as_text=True)
-        assert f"strength-label strength-{scenario}" in html
-        assert f"strength-label strength-{previous}" not in html
-        items = _recommendation_items(html)
-        assert items
-        assert not set(items).intersection(previous_recommendations)
-        previous_recommendations = items
 
-    invalid = user_client.post(URL, data={"csrf_token": token, "password": ""})
+    weak_result = {
+        "strength": "weak",
+        "recommendations": [
+            "Privilégiez un mot de passe plus long.",
+        ],
+    }
+
+    strong_result = {
+        "strength": "strong",
+        "recommendations": [
+            "Utilisez un mot de passe unique pour chaque compte.",
+        ],
+    }
+
+    fake_ai_service.side_effect = [
+        weak_result,
+        strong_result,
+    ]
+
+    for password, expected, previous in (
+        ("SyntheticWeak", weak_result, "strong"),
+        ("SyntheticStrong!42", strong_result, "weak"),
+    ):
+        response = user_client.post(URL, data={
+            "csrf_token": token,
+            "password": password,
+        })
+
+        assert response.status_code == 200
+
+        html = response.get_data(as_text=True)
+        strength = expected["strength"]
+
+        assert f"strength-label strength-{strength}" in html
+        assert f"strength-label strength-{previous}" not in html
+
+        assert _recommendation_items(html) == expected["recommendations"]
+
+    invalid = user_client.post(URL, data={
+        "csrf_token": token,
+        "password": "",
+    })
+
     assert invalid.status_code == 400
     assert 'id="evaluation-result-title"' not in invalid.get_data(as_text=True)
     assert RECOMMENDATIONS_TITLE not in invalid.get_data(as_text=True)
-    assert 'id="evaluation-result-title"' not in user_client.get(URL).get_data(as_text=True)
-    assert evaluation_call.call_count == 2
 
+    assert 'id="evaluation-result-title"' not in (
+        user_client.get(URL).get_data(as_text=True)
+    )
+
+    assert fake_ai_service.call_count == 2
+
+    assert [
+        call.args[0]
+        for call in fake_ai_service.call_args_list
+    ] == ["SyntheticWeak", "SyntheticStrong!42"]
 
 @pytest.mark.parametrize("result", [
     pytest.param(None, id="missing-result"),
@@ -451,10 +524,10 @@ def test_strength_result_is_specific_to_current_submission(app, user_client, eva
     pytest.param({"strength": "medium"}, id="missing-recommendations"),
     pytest.param({"strength": "medium", "recommendations": [False]}, id="non-text-recommendation"),
 ])
-def test_malformed_service_result_is_rejected(app, user_client, evaluation_call, caplog, result):
+def test_malformed_service_result_is_rejected(app, user_client, fake_ai_service, caplog, result):
     token = _form_token(user_client)
     password = "Synthetic-Private-Submission<&>"
-    evaluation_call.return_value = result
+    fake_ai_service.return_value = result
     rendered = []
 
     def record_result(sender, template, context):
@@ -474,7 +547,7 @@ def test_malformed_service_result_is_rejected(app, user_client, evaluation_call,
     assert "Synthetic-Invalid-Strength" not in html + caplog.text
     assert password not in caplog.text
     assert EvaluationPage(response).input("password")["value"] == ""
-    evaluation_call.assert_called_once_with(password)
+    fake_ai_service.assert_called_once_with(password)
 
 
 def test_successful_evaluation_has_no_simulation_notice(
@@ -504,32 +577,50 @@ def test_successful_evaluation_has_no_simulation_notice(
     fake_ai_service.assert_called_once_with("x")
 
 @pytest.mark.parametrize("count", [0, 1], ids=["empty", "single"])
-def test_recommendation_list_supports_empty_and_single_result(app, user_client, evaluation_call, count):
-    with app.app_context():
-        result = evaluate_password("x")
-    result["recommendations"] = result["recommendations"][:count]
-    evaluation_call.return_value = result
+def test_recommendation_list_supports_empty_and_single_result(
+    user_client, fake_ai_service, count
+):
+    recommendations = [
+        "Privilégiez un mot de passe plus long.",
+    ][:count]
 
-    response = user_client.post(URL, data={"csrf_token": _form_token(user_client), "password": "x"})
+    fake_ai_service.return_value = {
+        "strength": "medium",
+        "recommendations": recommendations,
+    }
+
+    response = user_client.post(URL, data={
+        "csrf_token": _form_token(user_client),
+        "password": "x",
+    })
+
     html = response.get_data(as_text=True)
+
     assert response.status_code == 200
     assert RECOMMENDATIONS_TITLE in html
-    assert _recommendation_items(html) == result["recommendations"]
-    assert ('id="evaluation-recommendation-list"' in html) == bool(count)
-    assert ("Aucune recommandation supplémentaire n’est disponible" in html) == (count == 0)
+    assert _recommendation_items(html) == recommendations
 
+    assert (
+        'id="evaluation-recommendation-list"' in html
+    ) == bool(count)
+
+    assert (
+        "Aucune recommandation supplémentaire n’est disponible" in html
+    ) == (count == 0)
+
+    fake_ai_service.assert_called_once_with("x")
 
 @pytest.mark.parametrize("advice", [
     pytest.param("Synthetic-Outside-Catalog", id="unknown"),
     pytest.param("Conseil : Synthetic-Recommendation-Marker<&>", id="echoed-password"),
     pytest.param("<script>Synthetic-Unsafe-Advice</script>", id="html"),
 ])
-def test_unapproved_recommendations_are_not_exposed(app, user_client, evaluation_call, caplog, advice):
+def test_unapproved_recommendations_are_not_exposed(app, user_client, fake_ai_service, caplog, advice):
     password = "Synthetic-Recommendation-Marker<&>"
     token = _form_token(user_client)
     cookie_name = app.config["SESSION_COOKIE_NAME"]
     cookie_before = user_client.get_cookie(cookie_name).value
-    evaluation_call.return_value = {"strength": "medium", "recommendations": [advice]}
+    fake_ai_service.return_value = {"strength": "medium", "recommendations": [advice]}
 
     with caplog.at_level("DEBUG"):
         response = user_client.post(URL, data={"csrf_token": token, "password": password})
@@ -564,7 +655,7 @@ def test_recommendation_macro_uses_jinja_autoescaping(app):
     assert advice not in html
 
 
-def test_initial_evaluation_renders_accessible_controls_and_local_assets(user_client, evaluation_call):
+def test_initial_evaluation_renders_accessible_controls_and_local_assets(user_client, fake_ai_service):
     response = user_client.get(URL)
     assert response.status_code == 200
     html = response.get_data(as_text=True)
@@ -576,7 +667,7 @@ def test_initial_evaluation_renders_accessible_controls_and_local_assets(user_cl
     assert html.index("Les mots de passe soumis") < html.index("Évaluer la robustesse")
     assert PREVIEW_NOTE not in html
     assert "actuellement indisponible" not in html
-    evaluation_call.assert_not_called()
+    fake_ai_service.assert_not_called()
     assert "data-evaluation-result" not in html
     assert b"/static/js/evaluation.js" not in user_client.get("/").data
     assert user_client.get("/static/js/evaluation.js").status_code == 200
