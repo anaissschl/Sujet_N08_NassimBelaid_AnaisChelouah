@@ -18,7 +18,7 @@
         "2": "Fort"
     },
     "threshold_strong": 0.5,
-    "use_safety_control": false,
+    "use_safety_control": true,
     "max_input_length": 72,
     "target_source": "zxcvbn pseudo-labels",
     "python_version": "3.14.0",

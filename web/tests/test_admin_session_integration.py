@@ -36,8 +36,7 @@ def env(tmp_path, monkeypatch):
         "SQLALCHEMY_ENGINE_OPTIONS": {"connect_args": {"timeout": 10}},
         "SESSION_COOKIE_SECURE": False,
         "RATELIMIT_STORAGE_URI": "memory://",
-        "SECULOG_ENV": "test", "EVALUATION_MOCK_ENABLED": True,
-        "EVALUATION_MOCK_SCENARIO": "medium",
+        "SECULOG_ENV": "test",
     })
     now = sessions.utc_now()
     clock = [now.replace(second=now.second // 30 * 30 + 5, microsecond=0)]

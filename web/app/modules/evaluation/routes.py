@@ -4,11 +4,10 @@ from ...extensions import limiter
 from ...security.permissions import authenticated_required
 from . import evaluation_bp
 from .forms import MAX_PASSWORD_LENGTH, PasswordEvaluationForm
+from .contracts import recommendations_are_approved
 from .services import (
     EvaluationUnavailableError,
     evaluate_password,
-    is_evaluation_simulated,
-    recommendations_are_approved,
 )
 
 
@@ -45,13 +44,11 @@ def index():
     evaluation_result = None
     strength_display = None
     service_error = None
-    simulated = False
 
     try:
         valid_submission = form.validate_on_submit()
         if request.method == "POST" and not valid_submission:
             status = 400
-        simulated = is_evaluation_simulated()
         if valid_submission:
             evaluation_result, strength_display = _get_displayable_result(
                 evaluate_password(form.password.data)
@@ -72,6 +69,5 @@ def index():
         max_password_length=MAX_PASSWORD_LENGTH,
         evaluation_result=evaluation_result,
         strength_display=strength_display,
-        simulated=simulated,
         service_error=service_error,
     ), status

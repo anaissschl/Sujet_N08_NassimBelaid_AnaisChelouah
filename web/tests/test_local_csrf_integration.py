@@ -1,7 +1,6 @@
 """Contrat HTTP local et HTTPS futur, sans serveur ni certificat TLS."""
 import re
 from datetime import timedelta, timezone
-from unittest.mock import Mock
 
 import pyotp
 import pytest
@@ -11,7 +10,6 @@ from app import create_app
 from app.extensions import db
 from app.models import User
 from app.modules.auth.services import register_user
-from app.modules.evaluation import routes as evaluation_routes
 from app.modules.mfa import services as mfa_services
 from app.security import auth_sessions as sessions
 from app.security.encryption import decrypt_secret
@@ -39,8 +37,6 @@ def local_env(tmp_path, monkeypatch, request):
         "SESSION_COOKIE_SECURE": secure,
         "RATELIMIT_STORAGE_URI": "memory://",
         "SECULOG_ENV": "test",
-        "EVALUATION_MOCK_ENABLED": True,
-        "EVALUATION_MOCK_SCENARIO": "medium",
     })
     # Ne jamais activer artificiellement la protection dans la fixture :
     # les assertions vérifient les réglages réels de l'application.
@@ -130,7 +126,7 @@ def code(secret, clock):
     return pyotp.TOTP(secret).at(int(clock[0].replace(tzinfo=timezone.utc).timestamp()))
 
 
-def test_user_forms_csrf_in_both_modes(local_env, monkeypatch):
+def test_user_forms_csrf_in_both_modes(local_env, fake_ai_service):
     app, clock, origin = local_env
     client = app.test_client()
     email = "local_user@example.com"
@@ -145,12 +141,10 @@ def test_user_forms_csrf_in_both_modes(local_env, monkeypatch):
     submit(app, client, SETUP, SETUP, {"action": "activate", "code": code(secret, clock)}, 303, "/", origin=origin)
     assert get(client, PROFILE, origin).status_code == 200
 
-    # Le service réel ne doit être appelé que lors de la soumission légitime.
-    spy = Mock(wraps=evaluation_routes.evaluate_password)
-    monkeypatch.setattr(evaluation_routes, "evaluate_password", spy)
+    # Le service ne doit être appelé que lors de la soumission légitime.
     before = snapshot(app)
     response = submit(app, client, EVALUATION, EVALUATION, {"password": EVALUATED}, 200, origin=origin)
-    spy.assert_called_once_with(EVALUATED)
+    fake_ai_service.assert_called_once_with(EVALUATED)
     assert 'class="strength-label strength-medium">Moyen<' in response.get_data(as_text=True)
     assert EVALUATED not in response.get_data(as_text=True)
     assert snapshot(app) == before
@@ -197,7 +191,7 @@ def test_admin_status_csrf_in_both_modes(local_env):
     assert get(client, "/admin/", origin).location == LOGIN
 
 
-def test_complete_workflow_with_provisioned_admin(local_env):
+def test_complete_workflow_with_provisioned_admin(local_env, ai_reference_cases):
     """Vrai parcours CLI + inscription publique + MFA + RBAC + révocation."""
     app, clock, origin = local_env
     user_email = "complete_user@example.com"
@@ -249,14 +243,25 @@ def test_complete_workflow_with_provisioned_admin(local_env):
     assert admin_page.status_code == 200
     assert user_email in admin_page.get_data(as_text=True)
     assert f'id="account-action-{admin_id}"' not in admin_page.get_data(as_text=True)
-    # Les trois résultats restent des scénarios simulés, jamais des prédictions IA.
-    for scenario, label in (("weak", "Faible"), ("medium", "Moyen"), ("strong", "Fort")):
-        app.config["EVALUATION_MOCK_SCENARIO"] = scenario
+    # Vérifier les trois classes avec les véritables références IA.
+    display = {
+        0: ("weak", "Faible"),
+        1: ("medium", "Moyen"),
+        2: ("strong", "Fort"),
+    }
+    reference_ids = ("repetitions", "mixed_digits", "mixed_long")
+    references = {case["id"]: case for case in ai_reference_cases}
+    assert {references[ref]["expected"]["classe"] for ref in reference_ids} == {0, 1, 2}
+
+    for reference_id in reference_ids:
+        case = references[reference_id]
+        password = case["password"]
+        strength, label = display[case["expected"]["classe"]]
         before = snapshot(app)
-        response = post(user_client, EVALUATION, EVALUATION, {"password": EVALUATED}, 200)
+        response = post(user_client, EVALUATION, EVALUATION, {"password": password}, 200)
         html = response.get_data(as_text=True)
-        assert f'class="strength-label strength-{scenario}">{label}<' in html
-        assert EVALUATED not in html
+        assert f'class="strength-label strength-{strength}">{label}<' in html
+        assert password not in html
         assert snapshot(app) == before
     assert post(admin_client, EVALUATION, EVALUATION, {"password": EVALUATED}, 200).status_code == 200
     old_cookie = user_client.get_cookie(cookie_name, domain=domain).value
