@@ -188,30 +188,69 @@ def test_post_forwards_exact_password_and_keeps_result_in_template_context(
     assert _recommendation_items(response.get_data(as_text=True)) == result["recommendations"]
 
 
-@pytest.mark.parametrize("profile, scenario", [
-    pytest.param("production", "medium", id="production"),
-    pytest.param("test", "unknown", id="invalid-scenario"),
+@pytest.mark.parametrize("error_type, status, message", [
+    pytest.param(
+        EvaluationUnavailableError,
+        503,
+        "Le service d’évaluation est actuellement indisponible.",
+        id="unavailable",
+    ),
+    pytest.param(
+        RuntimeError,
+        500,
+        "Une erreur est survenue pendant l’évaluation.",
+        id="internal-error",
+    ),
 ])
-def test_unavailable_configuration_displays_no_fallback(
-    app, user_client, evaluation_call, profile, scenario
+def test_service_errors_are_generic_and_without_fallback(
+    user_client, fake_ai_service, caplog,
+    error_type, status, message
 ):
-    app.config.update(SECULOG_ENV=profile, EVALUATION_MOCK_SCENARIO=scenario, TESTING=profile == "test")
+    password = "Synthetic-Private-Password!8"
+    internal_detail = "Synthetic-Internal-Error-Detail"
+
+    fake_ai_service.side_effect = error_type(
+        f"{internal_detail}: {password}"
+    )
+
     get_response = user_client.get(URL)
-    token = EvaluationPage(get_response).input("csrf_token")["value"]
-    evaluation_call.assert_not_called()
+    get_html = get_response.get_data(as_text=True)
 
-    password = "Synthetic-Unavailable-Configuration!8"
-    response = user_client.post(URL, data={"csrf_token": token, "password": password})
     assert get_response.status_code == 200
-    assert response.status_code == 503
-    for page in (get_response, response):
-        html = page.get_data(as_text=True)
-        assert "Le service d’évaluation est actuellement indisponible." in html
-        assert PREVIEW_NOTE not in html
-        assert 'id="evaluation-result-title"' not in html
-        assert RECOMMENDATIONS_TITLE not in html
-    evaluation_call.assert_called_once_with(password)
+    assert "actuellement indisponible" not in get_html
+    assert message not in get_html
 
+    fake_ai_service.assert_not_called()
+
+    token = EvaluationPage(get_response).input("csrf_token")["value"]
+
+    with caplog.at_level("DEBUG"):
+        response = user_client.post(
+            URL,
+            data={
+                "csrf_token": token,
+                "password": password,
+            },
+        )
+
+    html = response.get_data(as_text=True)
+
+    assert response.status_code == status
+    assert message in html
+
+    assert 'id="evaluation-result-title"' not in html
+    assert RECOMMENDATIONS_TITLE not in html
+    assert PREVIEW_NOTE not in html
+
+    assert password not in html
+    assert password not in caplog.text
+    assert internal_detail not in html
+    assert internal_detail not in caplog.text
+
+    assert EvaluationPage(response).input("password")["value"] == ""
+    assert response.headers["Cache-Control"] == "no-store"
+
+    fake_ai_service.assert_called_once_with(password)
 
 @pytest.mark.parametrize("outcome, status, message", [
     ("success", 200, "Résultat de l’évaluation"),
