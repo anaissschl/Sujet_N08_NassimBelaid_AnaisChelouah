@@ -2,7 +2,7 @@
   "model_sha256": "c8703efd0985bbf49e88f79e20eadbb5b45809614a371ca95e5819fba222fb1f",
   "sklearn_version": "1.9.1",
   "threshold_strong": 0.5,
-  "use_safety_control": false,
+  "use_safety_control": true,
   "cases": [
     {
       "id": "digits",
@@ -126,8 +126,8 @@
       "id": "max_length",
       "password": "X7! X7! X7! X7! X7! X7! X7! X7! X7! X7! X7! X7! X7! X7! X7! X7! X7! X7! ",
       "expected": {
-        "classe": 2,
-        "niveau": "Fort",
+        "classe": 0,
+        "niveau": "Faible",
         "recommandations": [
           "Utilisez un mot de passe unique pour chaque compte."
         ]
