@@ -1,8 +1,22 @@
 import os
+import sys
+from pathlib import Path
 from types import MappingProxyType
 
 from flask import current_app, has_app_context
 
+def _import_ai_pipeline():
+    """Importe le pipeline IA existant depuis la racine du projet."""
+
+    project_root = Path(__file__).resolve().parents[4]
+    root_path = str(project_root)
+
+    if root_path not in sys.path:
+        sys.path.insert(0, root_path)
+
+    from ai.src.inference import evaluer_mot_de_passe
+
+    return evaluer_mot_de_passe
 
 class EvaluationUnavailableError(RuntimeError):
     """The evaluation service cannot run with the current configuration."""
