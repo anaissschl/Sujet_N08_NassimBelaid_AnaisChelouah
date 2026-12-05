@@ -1,0 +1,182 @@
+{
+  "model_sha256": "c8703efd0985bbf49e88f79e20eadbb5b45809614a371ca95e5819fba222fb1f",
+  "sklearn_version": "1.9.1",
+  "threshold_strong": 0.5,
+  "use_safety_control": true,
+  "cases": [
+    {
+      "id": "digits",
+      "password": "123456",
+      "expected": {
+        "classe": 0,
+        "niveau": "Faible",
+        "recommandations": [
+          "Privilégiez un mot de passe plus long.",
+          "Évitez les séquences prévisibles.",
+          "Variez les caractères sans utiliser de motifs prévisibles."
+        ]
+      }
+    },
+    {
+      "id": "common_example",
+      "password": "password",
+      "expected": {
+        "classe": 1,
+        "niveau": "Moyen",
+        "recommandations": [
+          "Privilégiez un mot de passe plus long.",
+          "Variez les caractères sans utiliser de motifs prévisibles."
+        ]
+      }
+    },
+    {
+      "id": "short",
+      "password": "a",
+      "expected": {
+        "classe": 0,
+        "niveau": "Faible",
+        "recommandations": [
+          "Privilégiez un mot de passe plus long.",
+          "Variez les caractères sans utiliser de motifs prévisibles."
+        ]
+      }
+    },
+    {
+      "id": "mixed_short",
+      "password": "Test2026!",
+      "expected": {
+        "classe": 2,
+        "niveau": "Fort",
+        "recommandations": [
+          "Privilégiez un mot de passe plus long."
+        ]
+      }
+    },
+    {
+      "id": "mixed_medium",
+      "password": "Bonjour2026",
+      "expected": {
+        "classe": 2,
+        "niveau": "Fort",
+        "recommandations": [
+          "Privilégiez un mot de passe plus long."
+        ]
+      }
+    },
+    {
+      "id": "mixed_long",
+      "password": "xK9!mQ2#vL7@pR4",
+      "expected": {
+        "classe": 2,
+        "niveau": "Fort",
+        "recommandations": [
+          "Utilisez un mot de passe unique pour chaque compte."
+        ]
+      }
+    },
+    {
+      "id": "repetitions",
+      "password": "aaaabbbb1111",
+      "expected": {
+        "classe": 0,
+        "niveau": "Faible",
+        "recommandations": [
+          "Évitez les répétitions de caractères.",
+          "Variez les caractères sans utiliser de motifs prévisibles."
+        ]
+      }
+    },
+    {
+      "id": "sequence",
+      "password": "abc123XYZ",
+      "expected": {
+        "classe": 0,
+        "niveau": "Faible",
+        "recommandations": [
+          "Privilégiez un mot de passe plus long.",
+          "Évitez les séquences prévisibles."
+        ]
+      }
+    },
+    {
+      "id": "unicode_spaces",
+      "password": "  éÀ Test42!  ",
+      "expected": {
+        "classe": 2,
+        "niveau": "Fort",
+        "recommandations": [
+          "Utilisez un mot de passe unique pour chaque compte."
+        ]
+      }
+    },
+    {
+      "id": "only_spaces",
+      "password": "   ",
+      "expected": {
+        "classe": 0,
+        "niveau": "Faible",
+        "recommandations": [
+          "Privilégiez un mot de passe plus long.",
+          "Évitez les répétitions de caractères.",
+          "Variez les caractères sans utiliser de motifs prévisibles."
+        ]
+      }
+    },
+    {
+      "id": "max_length",
+      "password": "X7! X7! X7! X7! X7! X7! X7! X7! X7! X7! X7! X7! X7! X7! X7! X7! X7! X7! ",
+      "expected": {
+        "classe": 0,
+        "niveau": "Faible",
+        "recommandations": [
+          "Utilisez un mot de passe unique pour chaque compte."
+        ]
+      }
+    },
+    {
+      "id": "long_mixed",
+      "password": "Q8!vK3@tM9#zR2$pL6%fN4",
+      "expected": {
+        "classe": 2,
+        "niveau": "Fort",
+        "recommandations": [
+          "Utilisez un mot de passe unique pour chaque compte."
+        ]
+      }
+    },
+    {
+      "id": "long_letters",
+      "password": "syntheseexemple",
+      "expected": {
+        "classe": 2,
+        "niveau": "Fort",
+        "recommandations": [
+          "Variez les caractères sans utiliser de motifs prévisibles."
+        ]
+      }
+    },
+    {
+      "id": "mixed_digits",
+      "password": "M4t2R8z6",
+      "expected": {
+        "classe": 1,
+        "niveau": "Moyen",
+        "recommandations": [
+          "Privilégiez un mot de passe plus long."
+        ]
+      }
+    },
+    {
+      "id": "emoji",
+      "password": "Éx7!🔒ABC",
+      "expected": {
+        "classe": 1,
+        "niveau": "Moyen",
+        "recommandations": [
+          "Privilégiez un mot de passe plus long.",
+          "Évitez les séquences prévisibles."
+        ]
+      }
+    }
+  ]
+}

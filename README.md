@@ -27,7 +27,7 @@ cd web
 .\.venv\Scripts\python.exe -m flask --app run init-db
 # Facultatif : créer un nouvel administrateur si nécessaire.
 .\.venv\Scripts\python.exe -m flask --app run create-admin
-.\.venv\Scripts\python.exe run_local.py --scenario medium
+.\.venv\Scripts\python.exe run_local.py 
 ```
 
 Ouvrir http://127.0.0.1:5001. Le lanceur est réservé au développement sur la boucle locale, sans certificat. Utiliser des données fictives. `--scenario weak|medium|strong` sélectionne le résultat simulé ; sans option, le service est indisponible.

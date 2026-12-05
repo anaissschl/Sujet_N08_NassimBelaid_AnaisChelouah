@@ -1,9 +1,10 @@
-
 import numpy as np
 import pandas as pd
 
-from features import extract_features
-
+if __package__:
+    from .features import extract_features
+else:
+    from features import extract_features
 
 CLASSES = {
     0: "Faible",

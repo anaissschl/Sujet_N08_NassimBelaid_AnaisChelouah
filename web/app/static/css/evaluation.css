@@ -33,8 +33,7 @@
 
 .evaluation-container .page-header p,
 .evaluation-privacy,
-.evaluation-result-note,
-.evaluation-preview-note {
+.evaluation-result-note{
     color: var(--evaluation-muted);
 }
 
@@ -233,12 +232,6 @@
 .evaluation-recommendations li {
     display: flex;
     gap: 0.625rem;
-}
-
-.evaluation-preview-note {
-    margin: 1.125rem 0 0;
-    font-size: 0.875rem;
-    text-align: center;
 }
 
 @keyframes evaluation-spin {
