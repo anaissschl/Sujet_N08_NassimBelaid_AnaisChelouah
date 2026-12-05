@@ -43,16 +43,18 @@ La phase 3.3.5 révisée sépare HTTP local (lanceur `run_local.py`, `no-referre
 
 Cette séquence est une proposition pour la reprise. Les documents de socle à synchroniser ensuite sont `ARCHITECTURE_WEB.md` et `SECURITE_WEB.md` pour l’état des routes et des protections, `CONTRATS_WEB.md` pour le cycle réel des sessions et les réponses HTTP, `DATABASE_WEB.md` si le schéma change, et `TESTS_WEB.md` pour la suite intégrée. Actualiser les vues d’ensemble `README.md`, `web/README.md`, `DEVELOPPEMENT_WEB.md` et `GUIDE_REPRISE_BINOME.md`, qui décrivent pour partie le socle avant les lots. Aligner `INSTALLATION_WEB.md` sur l’environnement réellement retenu. Conserver `DESIGN_WEB.md` pour les conventions partagées.
 
-## Étape 04 · Intégration IA future
+## Étape 04 · Intégration IA — configuration finale retenue
 
-Le pipeline retenu est la valeur saisie, l’extraction des caractéristiques, le Random Forest entraîné, puis le seuil et le contrôle définis par la configuration. La réponse web expose Faible, Moyen ou Fort et des recommandations approuvées. Les quatre fichiers de référence à confirmer ensemble sont `ai/models/password_strength_rf.joblib`, [model_config.json](../../ai/models/model_config.json), [features.py](../../ai/src/features.py) et [inference.py](../../ai/src/inference.py). Le binaire doit provenir d’une source de confiance. Sa désérialisation et l’intégration sont réservées à l’étape 04.
+Le pipeline retenu est la valeur saisie, l’extraction des caractéristiques, le Random Forest entraîné, puis le seuil et le contrôle définis par la configuration. La réponse web expose Faible, Moyen ou Fort et des recommandations approuvées. Les quatre fichiers de référence à confirmer ensemble sont `ai/models/password_strength_rf.joblib`, [model_config.json](../../ai/models/model_config.json), [features.py](../../ai/src/features.py) et [inference.py](../../ai/src/inference.py). Le binaire doit provenir d’une source de confiance. Vérifier son empreinte SHA-256 avant toute désérialisation des mêmes octets. Sa désérialisation et l’intégration sont réservées à l’étape 04. La politique finale active le contrôle de prudence existant ; cette évolution par rapport au socle initial (`false`) doit être synchronisée avec le binôme et validée localement.
 
 | Test futur | Attendu |
 |---|---|
 | Chargement et versions | Joblib de confiance compatible avec l’environnement. L’export déclare Python 3.14.0 et scikit-learn 1.9.1. Échec lisible sans résultat simulé de secours. |
 | Entrée | Exactement les neuf colonnes dans l’ordre configuré, longueur maximale de 72, Unicode et espaces préservés avant extraction |
-| Décision | Respect du seuil Fort de 0,50 et de `use_safety_control=false`. Passer explicitement cette valeur à `avec_controle`, dont le défaut est `True`. |
+| Décision | Respect du seuil Fort de 0,50 et de `use_safety_control=true` (obligatoire). Passer explicitement cette valeur à `avec_controle`, dont le défaut est `True`. Le chargeur doit refuser la désactivation. Après application du seuil, la prudence peut déclasser une prédiction Fort en Faible ou Moyen ; les recommandations originales restent inchangées. |
 | Adaptation | Conversion de `classe` et `niveau` vers `weak`, `medium` ou `strong`. Transformer `recommandations` en `recommendations` compatible avec le catalogue du backend actif. |
 | Erreurs et confidentialité | Réponses génériques en cas d’échec, aucun fallback fictif en fonctionnement final. Valeur, vecteur, DataFrame et probabilités temporaires et exclus du stockage, des journaux, des sessions et des réponses. |
+
+Pour la validation finale, utiliser les 15 références synthétiques régénérées depuis le pipeline original avec prudence activée et conserver les tests de sécurité. Redémarrer Flask après la modification du JSON mis en cache. Les métriques historiques de la configuration sans prudence ne mesurent pas la nouvelle configuration.
 
 Le simulateur doit être désactivé dans le fonctionnement final. Le projet utilise le modèle déjà entraîné. zxcvbn a servi aux pseudo-étiquettes d’entraînement. Pour le périmètre, les compatibilités et les limites scientifiques, consulter [INTEGRATION_IA.md](../INTEGRATION_IA.md).

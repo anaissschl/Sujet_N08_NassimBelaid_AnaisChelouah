@@ -67,8 +67,10 @@ def _validate_config(config):
     ):
         raise ValueError("Seuil de prédiction invalide.")
 
-    if config.get("use_safety_control") is not False:
-        raise ValueError("Contrôle de prudence invalide.")
+    if config.get("use_safety_control") is not True:
+        raise ValueError(
+        "Le contrôle de prudence doit être activé."
+        )
 
     max_length = config.get("max_input_length")
 

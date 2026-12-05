@@ -107,7 +107,7 @@ def test_real_model_metadata_matches_configuration(original_config):
     assert model.classes_.tolist() == [0, 1, 2]
     assert model.n_outputs_ == 1
     assert config["threshold_strong"] == 0.5
-    assert config["use_safety_control"] is False
+    assert config["use_safety_control"] is True
     assert config["max_input_length"] == 72
     services._import_ai_pipeline()
     from ai.src.features import extract_features
@@ -142,8 +142,8 @@ def test_reference_case_exact_parity(ai_reference_cases, index):
     pytest.param("classes", {"0": "Faible"}, id="classes"),
     pytest.param("threshold_strong", 0.9, id="threshold"),
     pytest.param("threshold_strong", "0.5", id="threshold-type"),
-    pytest.param("use_safety_control", True, id="safety-enabled"),
-    pytest.param("use_safety_control", "false", id="safety-type"),
+    pytest.param("use_safety_control", False, id="safety-disabled"),
+    pytest.param("use_safety_control", "true", id="safety-type"),
     pytest.param("max_input_length", 73, id="length"),
     pytest.param("max_input_length", "72", id="length-type"),
 ])
@@ -331,3 +331,44 @@ def test_service_has_no_persistence_or_sensitive_output(
     assert not list(tmp_path.iterdir())
     assert model_loader._loaded is cached
     assert cached[1] == config_before
+ 
+def test_safety_control_downgrades_predictable_password():
+    """Vérifie l'application effective du contrôle de prudence."""
+
+    model, config = model_loader.get_model_and_config()
+    pipeline = services._import_ai_pipeline()
+
+    password = "X7! " * 18
+
+    assert config["use_safety_control"] is True
+
+    without_safety = pipeline(
+        password,
+        modele=model,
+        colonnes=config["features"],
+        seuil=config["threshold_strong"],
+        avec_controle=False,
+    )
+
+    with_safety = pipeline(
+        password,
+        modele=model,
+        colonnes=config["features"],
+        seuil=config["threshold_strong"],
+        avec_controle=True,
+    )
+
+    assert without_safety["classe"] == 2
+    assert with_safety["classe"] == 0
+
+    assert (
+        without_safety["recommandations"]
+        == with_safety["recommandations"]
+    )
+
+    result = services.evaluate_password(password)
+
+    assert result == {
+        "strength": "weak",
+        "recommendations": with_safety["recommandations"],
+    }

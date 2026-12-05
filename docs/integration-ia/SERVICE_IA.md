@@ -4,6 +4,8 @@
 
 Ce document décrit l'intégration du modèle entraîné dans le service Flask, les garanties de sécurité, les interfaces et les tests. Il complète [CONTRATS_COMMUNS.md](CONTRATS_COMMUNS.md), qui reste la référence pour les interfaces partagées avec la phase 4.2.
 
+> Configuration finale retenue : contrôle de prudence obligatoire (`use_safety_control: true`). Cette évolution explicite de la politique d’inférence nécessite une nouvelle validation locale et la synchronisation avec la phase 4.2. Les résultats historiques ci-dessous ne sont pas des résultats de cette nouvelle configuration.
+
 ## 1. Objectifs et périmètre
 
 L'application estime la robustesse d'un mot de passe et fournit des recommandations. La phase 4.1 remplace le service simulé par le pipeline Random Forest développé aux étapes 01 et 02. Elle ne réentraîne pas le modèle et ne modifie ni ses caractéristiques ni sa logique de prédiction ou de recommandations.
@@ -92,7 +94,7 @@ Installation depuis la racine du dépôt sous PowerShell, avec un environnement 
 | `sklearn_version` | `1.9.1` |
 | `python_version` | `3.14.0` (entraînement) |
 | `threshold_strong` | `0.5` |
-| `use_safety_control` | `false` |
+| `use_safety_control` | `true` (obligatoire) |
 | `max_input_length` | `72` caractères (points de code Python, pas octets) |
 | `classes` | `0: Faible`, `1: Moyen`, `2: Fort` |
 
@@ -190,7 +192,7 @@ Mot de passe original
       → extract_features (9 caractéristiques)
       → DataFrame dans l'ordre de la configuration
       → Random Forest.predict_proba
-      → seuil Fort + prudence optionnelle
+      → seuil Fort + prudence activée
       → classe, niveau et recommandations originales
   → adaptation au contrat web
 ```
@@ -209,7 +211,19 @@ result = pipeline(
 
 `predire_avec_seuil()` choisit la classe la plus probable. Si cette classe est Fort et que sa probabilité est strictement inférieure à `threshold_strong` (0,50), le pipeline choisit la meilleure des deux autres classes. Il ne s'agit pas d'un seuil imposé à toutes les classes.
 
-`predire_prudemment()` contient le contrôle supplémentaire des motifs prévisibles. Il est conservé dans le pipeline original mais **désactivé dans la configuration finale** (`false`). Le service transmet explicitement cette valeur, car le paramètre par défaut de `evaluer_mot_de_passe` est `True`. Activer ce contrôle sans décision commune modifierait les prédictions de référence.
+`predire_prudemment()` contient le contrôle supplémentaire des motifs prévisibles. Il est désormais **activé dans la configuration finale** (`true`), par décision explicite de la responsable de la phase 4.1. Cette décision doit être synchronisée avec le binôme. Le service transmet explicitement cette valeur depuis le JSON, sans s'appuyer sur la valeur par défaut de `evaluer_mot_de_passe`. Le chargeur doit exiger `config.get("use_safety_control") is True` et refuser une valeur absente, `false` ou de type incorrect.
+
+Le contrôle intervient après l'application du seuil Fort. Il ne modifie que les prédictions encore classées Fort :
+
+| Condition | Effet sur une prédiction Fort |
+|---|---|
+| `max_repetition >= 4` | Faible (risque élevé) |
+| `unique_ratio <= 0.40` et `length >= 8` | Faible (risque élevé) |
+| `has_sequence == 1`, `digit_count >= 4` et `character_types <= 2` | Faible (risque élevé) |
+| `has_sequence == 1` et `digit_count >= 4`, sans risque élevé | Moyen (risque modéré) |
+| Aucune condition précédente | Fort conservé |
+
+Les prédictions Faible et Moyen issues du seuil ne sont pas modifiées. Le risque élevé est traité en priorité. Les recommandations originales restent fondées sur les caractéristiques, indépendamment de la classe. Le binaire Random Forest, l'extracteur et les règles de prédiction/recommandation existantes restent inchangés ; seule leur configuration d'exécution évolue. Il n'y a ni réentraînement ni nouvelle règle ajoutée dans Flask.
 
 ## 8. Contrat public du service
 
@@ -281,16 +295,18 @@ Les tests de confidentialité contrôlent les surfaces observables couvertes par
 
 ## 11. Stratégie et exécution des tests
 
-Les références communes comprennent 15 cas (5 Faible, 3 Moyen, 7 Fort) et couvrent notamment les répétitions, les séquences, les espaces, l'Unicode, les emojis et la longueur maximale. La parité compare exactement les classes et les listes de recommandations, même lorsque la classification d'un cas paraît discutable. Ne pas régénérer `ai_reference.json` depuis l'adaptateur web ni modifier les références pour faire réussir un test.
+Les références communes comprennent 15 cas synthétiques couvrant notamment les répétitions, les séquences, les espaces, l'Unicode, les emojis et la longueur maximale. Avec la prudence désactivée, la répartition historique était de 5 Faible, 3 Moyen et 7 Fort. Avec la prudence activée, la répartition attendue est de 6 Faible, 3 Moyen et 6 Fort (le cas `max_length`, constitué de quatre caractères répétés sur 72 positions, devrait passer de Fort à Faible). Cette prévision doit être confirmée en exécutant le générateur et les tests avec le véritable artefact.
+
+Conserver les quinze entrées et leurs identifiants. Après modification du JSON et du chargeur, régénérer `ai_reference.json` avec `generate_ai_reference.py` sécurisé (empreinte SHA-256 vérifiée avant toute désérialisation des mêmes octets), directement depuis le pipeline original. La parité compare exactement les classes et les listes de recommandations, y compris leur ordre. Ne jamais régénérer les références depuis l'adaptateur web ni les modifier manuellement pour faire réussir un test. Vérifier le diff et les métadonnées, notamment `use_safety_control: true`, et transmettre les nouvelles références au binôme.
 
 | Suite | Nombre prévu | Couverture |
 |---|---:|---|
 | `test_ai_contracts.py` | 14 | Contrats, catalogue et fixtures communes. |
 | `test_evaluation.py` | 47 | Service réel, entrées, adaptation, erreurs, confidentialité ; doublures isolées pour les cas d'erreur. |
-| `test_ai_inference.py` | 50 | Intégrité, chargement unique, concurrence, compatibilité, parité et non-persistance. |
-| Total du périmètre IA | 111 | Ensemble des trois suites (les vérifications de parité se recouvrent volontairement). |
+| `test_ai_inference.py` | 51 | Intégrité, chargement unique, concurrence, compatibilité, parité, non-persistance et contrôle de prudence. |
+| Total du périmètre IA | 112 | Ensemble des trois suites (les vérifications de parité se recouvrent volontairement). |
 
-Les 50 cas de `test_ai_inference.py` se répartissent en 15 références individuelles, 12 configurations invalides, 7 métadonnées incompatibles, 5 artefacts absents/altérés, 3 échecs de désérialisation/validation, 3 scénarios de confidentialité, 3 tests de chargement/cache, 1 contrôle SHA-256 et 1 contrôle des métadonnées réelles.
+Les 50 cas initiaux de `test_ai_inference.py` se répartissent en 15 références individuelles, 12 configurations invalides, 7 métadonnées incompatibles, 5 artefacts absents/altérés, 3 échecs de désérialisation/validation, 3 scénarios de confidentialité, 3 tests de chargement/cache, 1 contrôle SHA-256 et 1 contrôle des métadonnées réelles. Un 51e cas vérifie le déclassement du mot de passe synthétique `"X7! " * 18` (Fort sans prudence, Faible avec prudence), les recommandations inchangées et la parité du service avec la prédiction prudente. Les tests de configuration doivent désormais refuser `false` et les valeurs non booléennes.
 
 Les tests de confidentialité du nouveau fichier contrôlent l'absence de SQL, les snapshots SQLite et de session, les écritures de fichiers Python usuelles et le répertoire temporaire, les logs capturés, stdout/stderr et la sortie ou exception. Ils recherchent le marqueur synthétique et ses empreintes SHA-256/SHA-512. Ils vérifient aussi la conservation du cache et de sa configuration. Le modèle est préchargé pour isoler le service d'inférence dans ces trois tests ; les erreurs d'artefacts au premier chargement sont couvertes séparément.
 
@@ -298,6 +314,9 @@ Depuis la racine du dépôt :
 
 ```powershell
 cd web
+# Uniquement après sécurisation du générateur et activation dans le JSON/chargeur :
+.\.venv\Scripts\python.exe tests/generate_ai_reference.py
+.\.venv\Scripts\python.exe -m pytest tests/test_ai_inference.py::test_safety_control_downgrades_predictable_password -v
 .\.venv\Scripts\python.exe -m pytest tests/test_ai_inference.py -v
 .\.venv\Scripts\python.exe -m pytest tests/test_ai_inference.py tests/test_evaluation.py tests/test_ai_contracts.py -q
 .\.venv\Scripts\python.exe -m pytest tests -q --tb=short
@@ -313,13 +332,14 @@ cd ..
 | 4.1.2 à 4.1.4 | Validations locales confirmées par la responsable, notamment le chargement réel, la concurrence et les contrôles de compatibilité ; chiffres détaillés non retransmis. |
 | 4.1.6 | Suite complète : 520 réussis, 20 échoués sur 540 en 104,83 s ; aucun conflit de dépendances. Les échecs signalés ne concernent pas les suites du service IA ni des contrats. |
 | 4.1.7 | 50 cas ajoutés ; cible du périmètre IA : 111 réussis. Cible globale avant fusion, si les mêmes 20 échecs subsistent : 570 réussis / 20 échoués sur 590. **Résultats effectifs à consigner à partir de la dernière sortie pytest.** |
+| Activation de la prudence | Cible : 112 tests IA réussis (51 + 47 + 14) ; références régénérées avec `true` et trois classes couvertes. Si le nombre de tests hors périmètre demeure inchangé, suite globale attendue de 591 cas. Résultats effectifs à consigner après exécution ; aucun nouveau résultat mesuré n’est affirmé ici. |
 | 4.3 | Recette après fusion : tous les tests doivent réussir ; parité et confidentialité avec le véritable service à confirmer. |
 
 Les 20 échecs rapportés en 4.1.6 se répartissent entre `test_evaluation_routes.py` (14), `test_evaluation_privacy.py` (2) et `test_local_csrf_integration.py` (4). Les assertions héritées du simulateur concernent les classifications imposées, les configurations artificiellement indisponibles, les anciennes mentions de simulation et une recommandation historique hors catalogue. Ces tests doivent être adaptés par la phase 4.2 sans supprimer les assertions de sécurité. Leur résolution n'est pas attestée par la présente documentation.
 
 ## 12. Limites du modèle et maintenance
 
-La robustesse retournée est une estimation, pas une garantie de résistance aux attaques. La parité des références prouve la fidélité de l'intégration sur les cas testés, non la qualité universelle des prédictions. Le JSON d'origine indique sur le jeu de test une accuracy de 68,59 %, un F1 macro de 65,08 %, un rappel de la classe faible de 55,42 %, et un taux d'erreurs critiques de 12,77 % (53 cas). Ces métriques d'entraînement/évaluation sont historiques ; elles ne sont pas recalculées par Flask. La prudence reste désactivée conformément au modèle retenu. Ne pas modifier le comportement pour améliorer artificiellement la démonstration.
+La robustesse retournée est une estimation, pas une garantie de résistance aux attaques. La parité des références prouve la fidélité de l'intégration sur les cas testés, non la qualité universelle des prédictions. Le JSON d'origine indique sur le jeu de test une accuracy de 68,59 %, un F1 macro de 65,08 %, un rappel de la classe faible de 55,42 %, et un taux d'erreurs critiques de 12,77 % (53 cas). Ces métriques d'entraînement/évaluation sont historiques et correspondent à la configuration antérieure avec prudence désactivée ; elles ne sont pas recalculées par Flask et ne décrivent pas les performances de la configuration finale avec prudence activée. Pour mesurer l'effet de cette évolution, comparer les deux configurations sur le même jeu de test initial, sans réentraînement, en recalculant notamment le F1 macro et les erreurs critiques. Les 15 cas synthétiques ne suffisent pas à établir un gain scientifique. Ne pas modifier rétroactivement les rapports ni les métriques historiques.
 
 En cas d'indisponibilité, vérifier les chemins, l'empreinte, le JSON, les versions de dépendances et les tests du chargeur. Utiliser exclusivement des données synthétiques pour le diagnostic. Ne pas journaliser les mots de passe, réentraîner le modèle, activer un fallback simulé, ni contourner les contrôles d'intégrité. Toute évolution du modèle, des paramètres ou des contrats doit être coordonnée, versionnée et accompagnée de nouvelles validations.
 
@@ -335,5 +355,7 @@ En cas d'indisponibilité, vérifier les chemins, l'empreinte, le JSON, les vers
 | 4.1.6 | Erreurs génériques et validation stricte de la sortie. |
 | 4.1.7 | Tests permanents du chargeur, de parité et de non-persistance. |
 | 4.1.8 | Présent document. |
+
+Après activation, redémarrer tous les processus Flask afin de relire le JSON mis en cache. Vérifier la parité, les erreurs et la non-persistance ; coordonner le changement des références et des contrats avec le binôme.
 
 Avant la phase 4.3, pousser les commits de `feat/ai-model`, transmettre le bilan réel de pytest au binôme et vérifier que les fichiers communs et ceux de la phase 4.2 n'ont pas été modifiés unilatéralement. La documentation est prête pour relecture ; la clôture individuelle dépend de la validation des résultats 4.1.7 et du commit de documentation. La fusion et la clôture globale du mini-projet restent des étapes distinctes.
