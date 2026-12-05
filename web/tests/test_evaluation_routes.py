@@ -542,3 +542,84 @@ def test_initial_evaluation_renders_accessible_controls_and_local_assets(user_cl
     assert b"/static/js/evaluation.js" not in user_client.get("/").data
     assert user_client.get("/static/js/evaluation.js").status_code == 200
     assert user_client.get("/static/images/evaluation-icons.svg").status_code == 200
+
+def test_real_ai_results_match_reference_cases(
+    user_client, ai_reference_cases, monkeypatch
+):
+    display = {
+        0: ("Faible", "strength-weak", 1),
+        1: ("Moyen", "strength-medium", 2),
+        2: ("Fort", "strength-strong", 3),
+    }
+
+    real_service = Mock(wraps=routes.evaluate_password)
+    monkeypatch.setattr(routes, "evaluate_password", real_service)
+
+    assert len(ai_reference_cases) == 15
+
+    token = _form_token(user_client)
+
+    for case in ai_reference_cases:
+        real_service.reset_mock()
+
+        password = case["password"]
+        expected = case["expected"]
+        label, tone, segments = display[expected["classe"]]
+
+        response = user_client.post(
+            URL,
+            data={
+                "csrf_token": token,
+                "password": password,
+            },
+        )
+
+        html = response.get_data(as_text=True)
+
+        assert response.status_code == 200, case["id"]
+
+        assert (
+            f'<strong class="strength-label {tone}">{label}</strong>'
+            in html
+        ), case["id"]
+
+        assert html.count(
+            f"strength-segment-active {tone}"
+        ) == segments, case["id"]
+
+        assert (
+            _recommendation_items(html)
+            == expected["recommandations"]
+        ), case["id"]
+
+        assert EvaluationPage(response).input("password")["value"] == ""
+
+        assert PREVIEW_NOTE not in html
+        assert "actuellement indisponible" not in html
+
+        real_service.assert_called_once_with(password)
+
+
+@pytest.mark.parametrize("password", [
+    pytest.param("x" * 73, id="73-ascii-characters"),
+    pytest.param("🔐" * 73, id="73-unicode-characters"),
+])
+def test_ai_evaluation_rejects_oversized_password(
+    user_client, fake_ai_service, password
+):
+    response = user_client.post(
+        URL,
+        data={
+            "csrf_token": _form_token(user_client),
+            "password": password,
+        },
+    )
+
+    html = response.get_data(as_text=True)
+
+    assert response.status_code == 400
+    assert "La limite est de 72 caractères." in html
+    assert 'id="evaluation-result-title"' not in html
+    assert EvaluationPage(response).input("password")["value"] == ""
+
+    fake_ai_service.assert_not_called()
