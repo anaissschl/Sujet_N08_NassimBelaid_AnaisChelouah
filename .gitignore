@@ -7,10 +7,6 @@ __pycache__/
 # Données locales
 /ai/data/
 
-# Jupyter
-.ipynb_checkpoints/
-*.ipynb
-
 # Configuration locale
 .env
 .env.*
